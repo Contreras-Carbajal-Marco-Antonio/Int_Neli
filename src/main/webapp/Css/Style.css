@@ -1,407 +1,408 @@
 /* Estilos generales básicos */
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    font-family: Arial, sans-serif;
+* { /* Aplica a todos los elementos */
+    box-sizing: border-box; /* El ancho incluye padding y borde */
+    margin: 0; /* Quita márgenes por defecto */
+    padding: 0; /* Quita rellenos por defecto */
+    font-family: Arial, sans-serif; /* Fuente general */
 }
 
-body {
-    background-color: #f3f6f9;
-    color: #1e293b;
-    font-size: 14px;
+body { /* Cuerpo de la página */
+    background-color: #f3f6f9; /* Fondo gris claro */
+    color: #1e293b; /* Color de texto oscuro */
+    font-size: 14px; /* Tamaño de letra base */
 }
 
 /* Encabezado azul */
-.top-bar {
-    background-color: #0b5394;
-    color: white;
-    padding: 15px 30px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.top-bar { /* Barra superior */
+    background-color: #0b5394; /* Fondo azul institucional */
+    color: white; /* Texto blanco */
+    padding: 15px 30px; /* Relleno vertical y horizontal */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Separa título y badge a los extremos */
+    align-items: center; /* Centra verticalmente */
 }
 
-.top-bar h1 { font-size: 18px; }
+.top-bar h1 { font-size: 18px; } /* Tamaño del título de la barra */
 
-.badge-header {
-    background: rgba(255,255,255,0.15);
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 12px;
+.badge-header { /* Etiqueta dentro del encabezado */
+    background: rgba(255,255,255,0.15); /* Fondo blanco semitransparente */
+    padding: 6px 12px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    font-size: 12px; /* Letra pequeña */
 }
 
 /* Sub-barra y pestañas */
-.sub-bar, .tabs {
-    background: white;
-    padding: 10px 30px;
-    border-bottom: 1px solid #e2e8f0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.sub-bar, .tabs { /* Barra secundaria y barra de pestañas */
+    background: white; /* Fondo blanco */
+    padding: 10px 30px; /* Relleno interno */
+    border-bottom: 1px solid #e2e8f0; /* Línea inferior gris */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Separa elementos a los extremos */
+    align-items: center; /* Centra verticalmente */
 }
 
-.tabs {
-    justify-content: flex-start;
-    gap: 25px;
+.tabs { /* Ajustes propios de las pestañas */
+    justify-content: flex-start; /* Pestañas alineadas a la izquierda */
+    gap: 25px; /* Espacio entre pestañas */
 }
 
-.tabs a {
-    text-decoration: none;
-    color: #64748b;
-    padding-bottom: 8px;
+.tabs a { /* Cada enlace de pestaña */
+    text-decoration: none; /* Sin subrayado */
+    color: #64748b; /* Texto gris */
+    padding-bottom: 8px; /* Espacio para la línea de activo */
 }
 
-.tabs a.activo {
-    color: #0b5394;
-    font-weight: bold;
-    border-bottom: 2px solid #0b5394;
+.tabs a.activo { /* Pestaña seleccionada */
+    color: #0b5394; /* Texto azul */
+    font-weight: bold; /* Negritas */
+    border-bottom: 2px solid #0b5394; /* Línea azul debajo */
 }
 
 /* Contenedor principal */
-.contenedor {
-    padding: 20px 30px;
+.contenedor { /* Área de contenido */
+    padding: 20px 30px; /* Relleno alrededor del contenido */
 }
 
-.titulo-seccion {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
+.titulo-seccion { /* Encabezado de cada sección */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Título a la izquierda, extra a la derecha */
+    align-items: center; /* Centra verticalmente */
+    margin-bottom: 20px; /* Espacio debajo */
 }
 
-.verde { color: #16a34a; font-weight: bold; }
+.verde { color: #16a34a; font-weight: bold; } /* Texto verde en negritas */
 
 /* Sistema de 2 columnas con Flexbox */
-.columnas {
-    display: flex;
-    gap: 20px;
-    align-items: flex-start;
+.columnas { /* Contenedor de columnas */
+    display: flex; /* Columnas lado a lado */
+    gap: 20px; /* Espacio entre columnas */
+    align-items: flex-start; /* Alinea columnas arriba */
 }
 
-.tarjeta {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 20px;
+.tarjeta { /* Caja blanca de contenido */
+    background: white; /* Fondo blanco */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 12px; /* Esquinas redondeadas */
+    padding: 20px; /* Relleno interno */
 }
 
-.col-izq { width: 32%; }
-.col-der { width: 68%; }
+.col-izq { width: 32%; } /* Columna izquierda: 32% del ancho */
+.col-der { width: 68%; } /* Columna derecha: 68% del ancho */
 
 /* Utilidades de alineación */
-.fila-space {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.fila-space { /* Fila con elementos a los extremos */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Separa a los extremos */
+    align-items: center; /* Centra verticalmente */
 }
 
-.gap { gap: 10px; }
+.gap { gap: 10px; } /* Espacio de 10px entre hijos */
 
 /* Lista de pacientes */
-.lista-pacientes {
-    margin: 15px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+.lista-pacientes { /* Contenedor de la lista */
+    margin: 15px 0; /* Margen arriba y abajo */
+    display: flex; /* Usa flexbox */
+    flex-direction: column; /* Elementos uno debajo de otro */
+    gap: 10px; /* Espacio entre pacientes */
 }
 
-.paciente {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+.paciente { /* Fila de un paciente */
+    display: flex; /* Acomoda hijos en fila */
+    align-items: center; /* Centra verticalmente */
+    gap: 10px; /* Espacio entre avatar, info y etiquetas */
+    padding: 10px; /* Relleno interno */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 8px; /* Esquinas redondeadas */
 }
 
-.paciente.seleccionado {
-    background-color: #eff6ff;
-    border-color: #bfdbfe;
+.paciente.seleccionado { /* Paciente resaltado */
+    background-color: #eff6ff; /* Fondo azul muy claro */
+    border-color: #bfdbfe; /* Borde azul claro */
 }
 
-.paciente .info { flex: 1; }
-.paciente p { font-size: 12px; color: #64748b; }
+.paciente .info { flex: 1; } /* La info ocupa el espacio sobrante */
+.paciente p { font-size: 12px; color: #64748b; } /* Texto secundario pequeño y gris */
 
 /* Avatares y etiquetas */
-.avatar {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: #e2e8f0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: bold;
+.avatar { /* Círculo con iniciales */
+    width: 36px; /* Ancho */
+    height: 36px; /* Alto */
+    border-radius: 50%; /* Forma circular */
+    background: #e2e8f0; /* Fondo gris */
+    display: flex; /* Usa flexbox */
+    align-items: center; /* Centra vertical */
+    justify-content: center; /* Centra horizontal */
+    font-weight: bold; /* Iniciales en negritas */
 }
 
-.avatar.azul { background: #0b5394; color: white; }
-.avatar.grande { width: 45px; height: 45px; }
+.avatar.azul { background: #0b5394; color: white; } /* Variante azul con texto blanco */
+.avatar.grande { width: 45px; height: 45px; } /* Variante más grande */
 
-.circulo-azul {
-    background: #0b5394;
-    color: white;
-    padding: 2px 8px;
-    border-radius: 50%;
-    font-size: 12px;
+.circulo-azul { /* Contador circular azul */
+    background: #0b5394; /* Fondo azul */
+    color: white; /* Texto blanco */
+    padding: 2px 8px; /* Relleno interno */
+    border-radius: 50%; /* Forma circular */
+    font-size: 12px; /* Letra pequeña */
 }
 
-.tag {
-    padding: 3px 8px;
-    border-radius: 12px;
-    font-size: 11px;
-    font-weight: bold;
+.tag { /* Etiqueta pequeña tipo píldora */
+    padding: 3px 8px; /* Relleno interno */
+    border-radius: 12px; /* Bordes muy redondeados */
+    font-size: 11px; /* Letra pequeña */
+    font-weight: bold; /* Negritas */
 }
-.tag.alta { background: #fee2e2; color: #dc2626; }
-.tag.media { background: #fef3c7; color: #d97706; }
-.tag.baja { background: #dcfce7; color: #16a34a; }
+.tag.alta { background: #fee2e2; color: #dc2626; } /* Prioridad alta: rojo */
+.tag.media { background: #fef3c7; color: #d97706; } /* Prioridad media: amarillo/naranja */
+.tag.baja { background: #dcfce7; color: #16a34a; } /* Prioridad baja: verde */
 
-.pill-info {
-    background: white;
-    border: 1px solid #cbd5e1;
-    padding: 5px 12px;
-    border-radius: 20px;
-    font-size: 12px;
+.pill-info { /* Píldora informativa con borde */
+    background: white; /* Fondo blanco */
+    border: 1px solid #cbd5e1; /* Borde gris */
+    padding: 5px 12px; /* Relleno interno */
+    border-radius: 20px; /* Forma de píldora */
+    font-size: 12px; /* Letra pequeña */
 }
 
 /* Inputs y botones */
-hr {
-    border: none;
-    border-top: 1px solid #e2e8f0;
-    margin: 15px 0;
+hr { /* Línea separadora */
+    border: none; /* Quita el borde por defecto */
+    border-top: 1px solid #e2e8f0; /* Línea gris superior */
+    margin: 15px 0; /* Espacio arriba y abajo */
 }
 
-label {
-    display: block;
-    font-size: 12px;
-    color: #475569;
-    margin: 10px 0 4px;
+label { /* Etiquetas de formulario */
+    display: block; /* Ocupa su propia línea */
+    font-size: 12px; /* Letra pequeña */
+    color: #475569; /* Gris oscuro */
+    margin: 10px 0 4px; /* Espacio arriba y un poco abajo */
 }
 
-input {
-    width: 100%;
-    padding: 8px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
+input { /* Campos de texto */
+    width: 100%; /* Ocupan todo el ancho */
+    padding: 8px; /* Relleno interno */
+    border: 1px solid #cbd5e1; /* Borde gris */
+    border-radius: 6px; /* Esquinas redondeadas */
 }
 
-button {
-    padding: 8px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: bold;
+button { /* Botones en general */
+    padding: 8px 14px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    cursor: pointer; /* Manita al pasar el mouse */
+    font-weight: bold; /* Texto en negritas */
 }
 
-.btn-azul {
-    background: #0b5394;
-    color: white;
-    border: none;
+.btn-azul { /* Botón principal azul */
+    background: #0b5394; /* Fondo azul */
+    color: white; /* Texto blanco */
+    border: none; /* Sin borde */
 }
 
-.btn-outline {
-    background: white;
-    border: 1px solid #cbd5e1;
-    color: #334155;
+.btn-outline { /* Botón secundario con borde */
+    background: white; /* Fondo blanco */
+    border: 1px solid #cbd5e1; /* Borde gris */
+    color: #334155; /* Texto gris oscuro */
 }
 
-.btn-outline.full { width: 100%; margin-top: 10px; }
+.btn-outline.full { width: 100%; margin-top: 10px; } /* Variante de ancho completo */
 
-.fila-botones {
-    display: flex;
-    gap: 10px;
+.fila-botones { /* Fila de botones */
+    display: flex; /* Botones lado a lado */
+    gap: 10px; /* Espacio entre botones */
 }
-.fila-botones button { flex: 1; }
+.fila-botones button { flex: 1; } /* Cada botón ocupa la misma proporción */
 
 /* Columna derecha interna */
-.banner-paciente {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px;
-    margin: 15px 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.banner-paciente { /* Banner con datos del paciente en atención */
+    background: #f8fafc; /* Fondo gris muy claro */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 8px; /* Esquinas redondeadas */
+    padding: 12px; /* Relleno interno */
+    margin: 15px 0; /* Margen arriba y abajo */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Separa a los extremos */
+    align-items: center; /* Centra verticalmente */
 }
 
-.sub-columnas {
-    display: flex;
-    gap: 15px;
+.sub-columnas { /* Columnas internas */
+    display: flex; /* Lado a lado */
+    gap: 15px; /* Espacio entre columnas */
 }
 
-.caja-interna {
-    flex: 1;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 15px;
+.caja-interna { /* Caja dentro de una sub-columna */
+    flex: 1; /* Comparte el espacio por igual */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 8px; /* Esquinas redondeadas */
+    padding: 15px; /* Relleno interno */
 }
 
-.dato-box {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    padding: 8px;
-    border-radius: 6px;
-    font-size: 13px;
+.dato-box { /* Caja para mostrar un dato de solo lectura */
+    background: #f8fafc; /* Fondo gris muy claro */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    padding: 8px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    font-size: 13px; /* Letra un poco pequeña */
 }
 
-.signos {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
+.signos { /* Contenedor de signos vitales */
+    display: flex; /* Tarjetas lado a lado */
+    gap: 8px; /* Espacio entre tarjetas */
+    margin-top: 10px; /* Espacio arriba */
 }
 
-.signo-card {
-    flex: 1;
-    border: 1px solid #e2e8f0;
-    padding: 8px;
-    border-radius: 6px;
-    display: flex;
-    flex-direction: column;
+.signo-card { /* Tarjeta de un signo vital */
+    flex: 1; /* Comparte el espacio por igual */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    padding: 8px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    display: flex; /* Usa flexbox */
+    flex-direction: column; /* Etiqueta arriba, valor abajo */
 }
 
-.alerta-amarilla {
-    background: #fef9c3;
-    border: 1px solid #fde047;
-    color: #854d0e;
-    padding: 8px;
-    border-radius: 6px;
-    font-size: 12px;
-    margin-top: 12px;
+.alerta-amarilla { /* Aviso de advertencia */
+    background: #fef9c3; /* Fondo amarillo claro */
+    border: 1px solid #fde047; /* Borde amarillo */
+    color: #854d0e; /* Texto café */
+    padding: 8px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    font-size: 12px; /* Letra pequeña */
+    margin-top: 12px; /* Espacio arriba */
 }
 
 /* Receta */
-.item-receta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border: 1px solid #e2e8f0;
-    padding: 8px;
-    border-radius: 6px;
-    margin-top: 8px;
+.item-receta { /* Fila de un medicamento en la receta */
+    display: flex; /* Acomoda hijos en fila */
+    align-items: center; /* Centra verticalmente */
+    gap: 10px; /* Espacio entre número y texto */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    padding: 8px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    margin-top: 8px; /* Espacio arriba */
 }
 
-.num {
-    background: #e2e8f0;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    font-weight: bold;
+.num { /* Círculo con el número del item */
+    background: #e2e8f0; /* Fondo gris */
+    width: 24px; /* Ancho */
+    height: 24px; /* Alto */
+    border-radius: 50%; /* Forma circular */
+    display: flex; /* Usa flexbox */
+    align-items: center; /* Centra vertical */
+    justify-content: center; /* Centra horizontal */
+    font-size: 12px; /* Letra pequeña */
+    font-weight: bold; /* Negritas */
 }
 
 /* Footer */
-.footer-farmacia {
-    background: white;
-    margin: 0 30px 20px;
-    padding: 15px 20px;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.footer-farmacia { /* Pie de la vista de farmacia */
+    background: white; /* Fondo blanco */
+    margin: 0 30px 20px; /* Márgenes laterales e inferior */
+    padding: 15px 20px; /* Relleno interno */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 12px; /* Esquinas redondeadas */
+    display: flex; /* Acomoda hijos en fila */
+    justify-content: space-between; /* Separa a los extremos */
+    align-items: center; /* Centra verticalmente */
 }
 
 /* --- ESTILOS EXTRA PARA TRIAGE --- */
 
-select, textarea {
-    width: 100%;
-    padding: 8px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    background: white;
-    font-family: Arial, sans-serif;
+select, textarea { /* Listas desplegables y áreas de texto */
+    width: 100%; /* Ocupan todo el ancho */
+    padding: 8px; /* Relleno interno */
+    border: 1px solid #cbd5e1; /* Borde gris */
+    border-radius: 6px; /* Esquinas redondeadas */
+    background: white; /* Fondo blanco */
+    font-family: Arial, sans-serif; /* Misma fuente que el resto */
 }
 
 /* Cajitas de radio buttons de prioridad */
-.selector-prioridad {
-    display: flex;
-    gap: 8px;
-    margin-top: 6px;
+.selector-prioridad { /* Contenedor de opciones de prioridad */
+    display: flex; /* Opciones lado a lado */
+    gap: 8px; /* Espacio entre opciones */
+    margin-top: 6px; /* Espacio arriba */
 }
 
-.opcion-triage {
-    flex: 1;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-    margin: 0;
+.opcion-triage { /* Caja de cada opción de prioridad */
+    flex: 1; /* Comparte el espacio por igual */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
+    border-radius: 8px; /* Esquinas redondeadas */
+    padding: 8px; /* Relleno interno */
+    display: flex; /* Usa flexbox */
+    align-items: center; /* Centra vertical */
+    justify-content: center; /* Centra horizontal */
+    gap: 6px; /* Espacio entre radio y texto */
+    cursor: pointer; /* Manita al pasar el mouse */
+    margin: 0; /* Quita el margen heredado de label */
 }
 
-.opcion-triage input {
+.opcion-triage input { /* Radio button dentro de la opción */
     width: auto; /* Evita que el radio button ocupe el 100% */
 }
 
 /* Resalta la opción seleccionada */
-.opcion-triage.activa {
-    background-color: #fefce8;
-    border-color: #facc15;
+.opcion-triage:has(input:checked) { /* La caja cuyo radio está marcado (se actualiza solo al hacer clic) */
+    background-color: #fefce8; /* Fondo amarillo muy claro */
+    border-color: #facc15; /* Borde amarillo */
 }
 
 /* Alineación tipo tabla para la lista de espera */
-.fila-tabla {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.fila-tabla { /* Fila con columnas alineadas */
+    display: flex; /* Acomoda hijos en fila */
+    align-items: center; /* Centra verticalmente */
+    justify-content: space-between; /* Distribuye columnas */
 }
 
-.encabezado-tabla {
-    font-size: 11px;
-    font-weight: bold;
-    color: #64748b;
-    padding: 0 10px;
-    margin-top: 10px;
+.encabezado-tabla { /* Fila de títulos de columna */
+    font-size: 11px; /* Letra pequeña */
+    font-weight: bold; /* Negritas */
+    color: #64748b; /* Texto gris */
+    padding: 0 10px; /* Relleno lateral */
+    margin-top: 10px; /* Espacio arriba */
 }
 
 /* Fila amarilla para medicamento con existencia baja */
-.fila-alerta {
-    background-color: #fefce8;
-    border-color: #fde047;
+.fila-alerta { /* Fila resaltada como alerta */
+    background-color: #fefce8; /* Fondo amarillo muy claro */
+    border-color: #fde047; /* Borde amarillo */
+    box-shadow: inset 4px 0 0 #f59e0b; /* Franja naranja a la izquierda (sombra interior: no recorre el contenido) para indicar alerta, no selección */
 }
 
 /* --- ESTILOS EXTRA PARA ADMINISTRACIÓN --- */
 
-.sub-tabs {
-    display: flex;
-    background: #f1f5f9;
-    padding: 4px;
-    border-radius: 8px;
+.sub-tabs { /* Contenedor de sub-pestañas */
+    display: flex; /* Pestañas lado a lado */
+    background: #f1f5f9; /* Fondo gris claro */
+    padding: 4px; /* Relleno interno */
+    border-radius: 8px; /* Esquinas redondeadas */
 }
 
-.sub-tab {
-    flex: 1;
-    background: transparent;
-    border: none;
-    padding: 8px;
-    color: #64748b;
+.sub-tab { /* Cada sub-pestaña */
+    flex: 1; /* Comparte el espacio por igual */
+    background: transparent; /* Sin fondo */
+    border: none; /* Sin borde */
+    padding: 8px; /* Relleno interno */
+    color: #64748b; /* Texto gris */
 }
 
-.sub-tab.activo {
-    background: white;
-    color: #0b5394;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+.sub-tab.activo { /* Sub-pestaña seleccionada */
+    background: white; /* Fondo blanco */
+    color: #0b5394; /* Texto azul */
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05); /* Sombra sutil */
 }
 
-.tag.rol {
-    background: #e0f2fe;
-    color: #0369a1;
+.tag.rol { /* Etiqueta de rol de usuario */
+    background: #e0f2fe; /* Fondo azul claro */
+    color: #0369a1; /* Texto azul */
 }
 
-.btn-mini {
-    padding: 4px 6px;
-    font-size: 12px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+.btn-mini { /* Botón pequeño (editar/eliminar) */
+    padding: 4px 6px; /* Relleno reducido */
+    font-size: 12px; /* Letra pequeña */
+    background: #f8fafc; /* Fondo gris muy claro */
+    border: 1px solid #e2e8f0; /* Borde gris claro */
 }
 
-.btn-mini.rojo {
-    background: #fef2f2;
-    border-color: #fecaca;
+.btn-mini.rojo { /* Variante roja (eliminar) */
+    background: #fef2f2; /* Fondo rojo muy claro */
+    border-color: #fecaca; /* Borde rojo claro */
 }
