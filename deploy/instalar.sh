@@ -7,14 +7,15 @@
 #
 #  Antes de correrlo, copia desde tu PC los scripts, el WAR y el SQL:
 #    ssh root@82.180.161.33 "mkdir -p /tmp/sigouam-deploy"
-#    scp deploy/* target/sigouam.war database/sigouam.sql root@82.180.161.33:/tmp/sigouam-deploy/
+#    scp deploy/* target/sigouam.war database/sigouam.sql database/sigouam_tablas.sql root@82.180.161.33:/tmp/sigouam-deploy/
 #
 #  Qué hace (sigue el patrón de "Servidor e Infraestructura Prothec" en Notion):
 #   1. Crea el usuario de sistema "sigouam" (Tomcat no corre como root)
 #   2. Instala Tomcat 11.0.27 en /var/www/sigouam/production/tomcat
 #      escuchando solo en 127.0.0.1:8090 (solo nginx llega a él),
 #      sin mostrar trazas de error al usuario
-#   3. Crea la BD sigouam_prod y el usuario MySQL sigouam_prod (solo SELECT)
+#   3. Crea la BD sigouam_prod con todas sus tablas y el usuario MySQL sigouam_prod
+#      (solo SELECT/INSERT/UPDATE/DELETE sobre esa base)
 #   4. Genera contraseñas nuevas para los 3 roles y las guarda en CREDENCIALES.txt
 #   5. Registra el proceso en PM2 ("sigouam") y hace pm2 save
 #   6. Deja el bloque de nginx en /etc/nginx/snippets/sigouam.conf
@@ -36,6 +37,7 @@ falla() { echo "ERROR: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || falla "corre este script como root"
 [ -f "$ORIGEN/sigouam.war" ] || falla "no encuentro sigouam.war junto al script"
 [ -f "$ORIGEN/sigouam.sql" ] || falla "no encuentro sigouam.sql junto al script"
+[ -f "$ORIGEN/sigouam_tablas.sql" ] || falla "no encuentro sigouam_tablas.sql junto al script"
 [ ! -e "$BASE" ] || falla "$BASE ya existe. Para subir una versión nueva usa actualizar.sh"
 command -v java >/dev/null || falla "falta Java (apt install openjdk-21-jre-headless)"
 command -v pm2 >/dev/null || falla "falta PM2"
@@ -79,10 +81,11 @@ tr -d '\r' < "$ORIGEN/sigouam.sql" \
     | sed -e "s/^CREATE DATABASE IF NOT EXISTS sigouam\$/CREATE DATABASE IF NOT EXISTS ${BD}/" \
           -e "s/^USE sigouam;\$/USE ${BD};/" \
     | mysql -u superadmin
+tr -d '\r' < "$ORIGEN/sigouam_tablas.sql" | mysql -u superadmin "$BD"
 mysql -u superadmin <<SQL
 CREATE USER IF NOT EXISTS '${BD_USUARIO}'@'localhost' IDENTIFIED BY '${BD_PASS}';
 ALTER USER '${BD_USUARIO}'@'localhost' IDENTIFIED BY '${BD_PASS}';
-GRANT SELECT ON ${BD}.* TO '${BD_USUARIO}'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON ${BD}.* TO '${BD_USUARIO}'@'localhost';
 FLUSH PRIVILEGES;
 SQL
 

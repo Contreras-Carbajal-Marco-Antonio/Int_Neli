@@ -7,8 +7,11 @@ import jakarta.servlet.http.HttpServletRequest; // Petición que llega del naveg
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 import mx.edu.utez.int_nelida.Adicionales.Lista; // Estructura lista enlazada
 import mx.edu.utez.int_nelida.Adicionales.Medicamento; // Modelo de medicamento
+import mx.edu.utez.int_nelida.bd.BdException; // Error al leer de la BD
+import mx.edu.utez.int_nelida.bd.MedicamentoDao; // Inventario en la BD
 
 import java.io.IOException; // Excepción de entrada/salida
+import java.sql.SQLException; // Error de base de datos
 import java.time.LocalDate; // Fecha sin hora
 import java.time.format.DateTimeParseException; // Error al leer una fecha inválida
 
@@ -26,19 +29,28 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
                 
         String error = null; // Mensaje de error (null si todo sale bien)
 
-        switch (accion) { // Decide qué hacer según la acción
-            case "crear": // Alta de medicamento
-                error = crear(request); // Crea el medicamento
-                break; // Sale del switch
-            case "actualizar": // Edición de medicamento
-                error = actualizar(request); // Actualiza el medicamento
-                break; // Sale del switch
-            case "eliminar": // Baja de medicamento
-                error = eliminar(request); // Elimina el medicamento
-                break; // Sale del switch
-            default: // Acción desconocida
-                error = "La acción solicitada no es válida."; // Mensaje de acción inválida
-                break; // No hace nada
+        synchronized (SigouamStore.obtenerLock(getServletContext())) { // Bloquea el sistema para que dos peticiones no choquen
+            try { // Las acciones leen y guardan en la BD
+                switch (accion) { // Decide qué hacer según la acción
+                    case "crear": // Alta de medicamento
+                        error = crear(request); // Crea el medicamento
+                        break; // Sale del switch
+                    case "actualizar": // Edición de medicamento
+                        error = actualizar(request); // Actualiza el medicamento
+                        break; // Sale del switch
+                    case "eliminar": // Baja de medicamento
+                        error = eliminar(request); // Elimina el medicamento
+                        break; // Sale del switch
+                    default: // Acción desconocida
+                        error = "La acción solicitada no es válida."; // Mensaje de acción inválida
+                        break; // No hace nada
+                }
+            } catch (SQLException | BdException e) { // Si la BD falló
+                log("Error de base de datos en inventario (" + accion + ")", e); // Guarda el detalle en el log de Tomcat
+                error = "No se pudo guardar en la base de datos. Inténtalo de nuevo."; // Mensaje para el usuario
+            } finally { // Siempre
+                SigouamStore.invalidar(); // Lo siguiente que se lea vendrá fresco de la BD
+            }
         }
 
         // Comprobar si la petición viene de Fetch API.
@@ -63,7 +75,7 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         );
     }
 
-    private String crear(HttpServletRequest request) { // Agrega un medicamento al catálogo
+    private String crear(HttpServletRequest request) throws SQLException { // Agrega un medicamento al catálogo
         String nombre = trim(request.getParameter("nombre")); // Lee el nombre
         String categoria = trim(request.getParameter("categoria")); // Lee la categoría
         String caducidad = trim(request.getParameter("caducidad")); // Lee la caducidad
@@ -75,20 +87,16 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
 
         int cantidad = Integer.parseInt(cantidadTexto); // Convierte la cantidad a número
 
-        int id = SigouamStore.nextId( // Genera el id del medicamento nuevo
-                getServletContext(), SigouamStore.SEQ_MEDICAMENTO // con el contador de medicamentos
-        );
-
         Medicamento m = new Medicamento( // Crea el medicamento
-                id, nombre, cantidad, categoria, caducidad // con los datos del formulario
+                0, nombre, cantidad, categoria, caducidad // con los datos del formulario (la BD le da el id)
         );
 
-        SigouamStore.medicamentos(getServletContext()).agregar(m); // Lo agrega al final del catálogo
+        MedicamentoDao.insertar(m); // Lo guarda en la BD: queda al final del catálogo (id más alto)
 
         return null; // Sin error
     }
 
-    private String actualizar(HttpServletRequest request) { // Modifica un medicamento existente
+    private String actualizar(HttpServletRequest request) throws SQLException { // Modifica un medicamento existente
         int id = parseInt(request.getParameter("id"), -1); // Lee el id (-1 si no es válido)
         int idx = SigouamStore.indiceMedicamento(getServletContext(), id); // Busca su posición con búsqueda binaria
         if (idx < 0) return "No se encontró el medicamento que deseas actualizar."; // Si no existe, no hace nada
@@ -112,6 +120,9 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         m.setCaducidad(caducidad); // Actualiza la caducidad
         m.setCantidad(cantidad); // Actualiza la cantidad
 
+        if (!MedicamentoDao.actualizar(m)) { // Guarda los cambios en la BD
+            return "No se encontró el medicamento que deseas actualizar."; // Otra computadora lo eliminó
+        }
         lista.reemplazar(idx, m); // Reemplaza el medicamento en su posición
 
         return null; // Sin error
@@ -173,10 +184,10 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         return null; // Todos los datos son válidos
     }
 
-    private String eliminar(HttpServletRequest request) { // Elimina un medicamento del catálogo
+    private String eliminar(HttpServletRequest request) throws SQLException { // Elimina un medicamento del catálogo
         int id = parseInt(request.getParameter("id"), -1); // Lee el id (-1 si no es válido)
         int idx = SigouamStore.indiceMedicamento(getServletContext(), id); // Busca su posición
-        if (idx >= 0) { // Si existe
+        if (idx >= 0 && MedicamentoDao.eliminar(id)) { // Si existe, lo marca como eliminado en la BD
             SigouamStore.medicamentos(getServletContext()).eliminarEn(idx); // Lo elimina de la lista
             return null; // Sin error: se eliminó
         }

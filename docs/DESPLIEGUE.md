@@ -15,7 +15,7 @@ propio, nginx como proxy y la app escuchando solo en `127.0.0.1`).
 | Proceso PM2 | `sigouam` (bash → `start.sh` → `catalina.sh run` como usuario `sigouam`) |
 | Java / Tomcat | Java 21 (ya instalado para ParkAlert) / Tomcat 11.0.27 |
 | Memoria | `-Xms128m -Xmx256m`; PM2 reinicia si pasa de 500 MB |
-| Base de datos | `sigouam_prod`, usuario MySQL `sigouam_prod@localhost` (solo `SELECT`) |
+| Base de datos | `sigouam_prod`, usuario MySQL `sigouam_prod@localhost` (`SELECT`, `INSERT`, `UPDATE`, `DELETE` solo sobre esa base) |
 | nginx | `/etc/nginx/snippets/sigouam.conf`, incluido en el bloque 443 de `/etc/nginx/sites-available/prothec` |
 
 ¿Por qué `prothec.com.mx/sigouam/` con HTTPS y no por IP como ParkAlert? Porque ahora hay
@@ -34,6 +34,19 @@ Script: `database/sigouam.sql`. Una sola tabla:
 | `activo` | TINYINT(1) | `0` = el rol no puede entrar |
 | `creado_en` | TIMESTAMP | |
 
+Tablas del sistema: `database/sigouam_tablas.sql` (se ejecuta después de `sigouam.sql`, no borra datos).
+
+| Tabla | Qué guarda | Estructura del código que la usa |
+| --- | --- | --- |
+| `pacientes` | Pacientes de triage (`estado`: espera / en_atencion / atendido) | `ColaPrioridad` (los que esperan) |
+| `consultas` | Consultas (`estado`: borrador / finalizada; `en_historial`) | Consulta en curso y `Pila` del historial del día |
+| `acciones_clinicas` | Diagnósticos, estudios y medicamentos de cada consulta | `Pila` de deshacer (las de la consulta en curso) |
+| `recetas` | Recetas para farmacia (`estado`: pendiente / despachada); folio = `RX-` + id | `Cola` de farmacia |
+| `medicamentos` | Inventario (`activo` = 0 cuando se elimina) | `Lista` del inventario (MergeSort y búsqueda binaria) |
+
+La base impide dos pacientes en atención o dos consultas en curso al mismo tiempo (columnas generadas con `UNIQUE`),
+aunque varias computadoras usen la misma base. Para crear las tablas en una base que ya existe: `deploy/bd-tablas.sh`.
+
 Contraseñas de **desarrollo** (solo en tu PC): `Doctor2026!`, `Farmacia2026!`, `Recepcion2026!`.
 En producción el instalador genera contraseñas nuevas al azar y las guarda en
 `/var/www/sigouam/production/CREDENCIALES.txt` (permisos 600, solo root).
@@ -47,7 +60,7 @@ java -cp target/classes mx.edu.utez.int_nelida.auth.Contrasenas "NuevaContraseñ
 UPDATE roles SET contrasena_hash = '<hash>' WHERE nombre = 'doctor';
 ```
 
-En el servidor el usuario `sigouam_prod` solo tiene `SELECT`; el `UPDATE` se hace con `superadmin`.
+En el servidor, cambia las contraseñas de los roles con `superadmin` (la app nunca modifica la tabla `roles`).
 
 ## 3. Login y permisos
 
@@ -155,7 +168,7 @@ ssh -t root@82.180.161.33 "bash /tmp/sigouam-deploy/instalar.sh"
 2. Descarga Tomcat 11.0.27, verifica su SHA-512, borra las apps de ejemplo y el manager,
    desactiva el puerto de apagado, deja el conector solo en `127.0.0.1:8090`, agrega
    `RemoteIpValve` (para que Tomcat sepa que el usuario llegó por HTTPS) y oculta las trazas de error.
-3. Crea la BD `sigouam_prod` con `database/sigouam.sql` y el usuario `sigouam_prod` (solo `SELECT`).
+3. Crea la BD `sigouam_prod` con `database/sigouam.sql` y `database/sigouam_tablas.sql`, y el usuario `sigouam_prod` (solo puede leer y escribir datos de esa base).
 4. Genera contraseñas nuevas para los 3 roles → `CREDENCIALES.txt`.
 5. Escribe `.env` (600) con `DB_URL`, `DB_USER` y `DB_PASSWORD` **entre comillas simples**
    (la lección de ParkAlert: sin comillas, el `&` de la URL corta la variable).

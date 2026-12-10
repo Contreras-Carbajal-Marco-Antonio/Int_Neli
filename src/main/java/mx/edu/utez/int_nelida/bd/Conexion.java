@@ -1,23 +1,28 @@
 package mx.edu.utez.int_nelida.bd; // Paquete de las clases de acceso a la base de datos
 
+import com.zaxxer.hikari.HikariConfig; // Configuración del pool de conexiones
+import com.zaxxer.hikari.HikariDataSource; // Pool de conexiones (reutiliza conexiones abiertas)
+
 import java.io.IOException; // Error al leer el archivo de configuración
 import java.io.InputStream; // Flujo para leer db.properties
 import java.io.InputStreamReader; // Convierte el flujo a texto
 import java.nio.charset.StandardCharsets; // Lee el archivo en UTF-8 (acentos en contraseñas)
 import java.sql.Connection; // Representa una conexión abierta con MySQL
-import java.sql.DriverManager; // Clase de Java que abre conexiones JDBC
 import java.sql.SQLException; // Error que lanza JDBC cuando falla la base de datos
 import java.util.Properties; // Mapa llave=valor que se carga desde db.properties
 
 /**
- * Abre conexiones a la base de datos MySQL "sigouam".
+ * Entrega conexiones a la base de datos MySQL de SIGOUAM.
+ *
+ * Usa un pool (HikariCP): las conexiones se abren una vez y se reutilizan.
+ * Quien pide una conexión la cierra con try-with-resources; al "cerrarla" regresa al pool.
  *
  * Los datos de conexión (URL, usuario y contraseña) se buscan en este orden;
  * gana el primero que tenga valor:
  *   1. Variables de entorno DB_URL, DB_USER, DB_PASSWORD (así funciona el servidor con su .env)
  *   2. Propiedades de Java -DDB_URL=... -DDB_USER=... -DDB_PASSWORD=...
  *   3. Archivo src/main/resources/db.properties (db.url, db.user, db.password)
- *      Cada computadora tiene el suyo; NO se sube a git. Se crea copiando db.properties.example.
+ *      Cada computadora tiene el suyo; NO se sube a git. Se crea con configurar-pc.ps1.
  *   4. Valores de XAMPP local: localhost:3306, base sigouam, root sin contraseña.
  */
 public final class Conexion { // Clase utilitaria que entrega conexiones a la BD
@@ -32,25 +37,46 @@ public final class Conexion { // Clase utilitaria que entrega conexiones a la BD
     private static final String USUARIO = leer("DB_USER", "db.user", "root"); // Usuario de MySQL
     private static final String CONTRASENA = leer("DB_PASSWORD", "db.password", ""); // Contraseña de MySQL
 
-    static { // Bloque que se ejecuta una sola vez al cargar la clase
-        try { // Intenta cargar el driver
-            Class.forName("com.mysql.cj.jdbc.Driver"); // Registra el driver de MySQL (en Tomcat hay que hacerlo a mano)
-        } catch (ClassNotFoundException e) { // Si el driver no está en el proyecto
-            throw new IllegalStateException("No se encontró el driver de MySQL (mysql-connector-j).", e); // Detiene la app con un mensaje claro
-        }
-    }
+    private static HikariDataSource pool; // Pool de conexiones (se crea la primera vez que se pide una conexión)
 
     private Conexion() {} // Constructor privado: no se crean objetos de esta clase
 
-    /** Abre una conexión nueva. Quien la pide la debe cerrar (try-with-resources). */
-    public static Connection obtener() throws SQLException { // Método que abre una conexión nueva
+    /** Entrega una conexión del pool. Quien la pide la debe cerrar (try-with-resources). */
+    public static Connection obtener() throws SQLException { // Método que entrega una conexión
         try { // Intenta conectar
-            return DriverManager.getConnection(URL, USUARIO, CONTRASENA); // Conecta con la URL, usuario y contraseña configurados
+            return pool().getConnection(); // Toma una conexión libre del pool (o abre una nueva)
         } catch (SQLException e) { // Si no se pudo conectar
+            Throwable causa = e.getCause() != null ? e.getCause() : e; // El pool envuelve el error real de MySQL
             throw new SQLException("No se pudo conectar a " + sinParametros(URL) + " con el usuario '" + USUARIO // Explica a dónde intentó conectar
                     + "'. Revisa que MySQL esté encendido, que exista la base de datos y los datos de " + ARCHIVO // Y qué revisar
-                    + ". Detalle: " + e.getMessage(), e.getSQLState(), e.getErrorCode(), e); // Conserva el error original de MySQL
+                    + ". Detalle: " + causa.getMessage(), e.getSQLState(), e.getErrorCode(), e); // Conserva el error original
         }
+    }
+
+    /** Cierra todas las conexiones del pool. Se llama cuando Tomcat detiene la aplicación. */
+    public static synchronized void cerrar() { // Libera las conexiones abiertas
+        if (pool != null) { // Si el pool llegó a crearse
+            pool.close(); // Cierra sus conexiones
+            pool = null; // Lo olvida
+        }
+    }
+
+    private static synchronized HikariDataSource pool() { // Devuelve el pool, creándolo si todavía no existe
+        if (pool == null) { // Primera vez que se pide una conexión
+            HikariConfig cfg = new HikariConfig(); // Configuración del pool
+            cfg.setPoolName("sigouam"); // Nombre que aparece en los logs
+            cfg.setDriverClassName("com.mysql.cj.jdbc.Driver"); // Driver de MySQL
+            cfg.setJdbcUrl(URL); // URL de la base
+            cfg.setUsername(USUARIO); // Usuario
+            cfg.setPassword(CONTRASENA); // Contraseña
+            cfg.setMaximumPoolSize(5); // Máximo 5 conexiones por computadora (la BD es compartida)
+            cfg.setMinimumIdle(1); // Deja al menos una conexión lista
+            cfg.setConnectionTimeout(10_000); // Si en 10 s no conecta, se rinde con error
+            cfg.setKeepaliveTime(300_000); // Cada 5 min revisa las conexiones libres para que la red no las corte
+            cfg.setInitializationFailTimeout(-1); // No falla al crear el pool si MySQL está apagado: lo reintenta al pedir conexión
+            pool = new HikariDataSource(cfg); // Crea el pool
+        }
+        return pool; // Devuelve el pool listo
     }
 
     /** Busca un valor: variable de entorno, luego propiedad -D, luego db.properties, luego el valor por defecto. */

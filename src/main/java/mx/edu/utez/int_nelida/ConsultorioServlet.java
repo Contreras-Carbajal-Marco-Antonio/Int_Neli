@@ -6,9 +6,11 @@ import jakarta.servlet.http.HttpServlet; // Clase base de los servlets HTTP
 import jakarta.servlet.http.HttpServletRequest; // Petición que llega del navegador
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 import mx.edu.utez.int_nelida.Adicionales.*; // Importa modelos y estructuras propias
+import mx.edu.utez.int_nelida.bd.BdException; // Error al leer de la BD
+import mx.edu.utez.int_nelida.bd.ConsultaDao; // Consultas e indicaciones en la BD
 
 import java.io.IOException; // Excepción de entrada/salida
-import java.time.LocalDateTime; // Clase para manejar fecha y hora
+import java.sql.SQLException; // Error de base de datos
 import java.util.ArrayList; // Lista dinámica de Java
 import java.util.LinkedHashMap; // Mapa que respeta el orden de inserción
 import java.util.List; // Interfaz de lista
@@ -35,6 +37,7 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
         String mensajeExito = "Operación realizada correctamente."; // Mensaje que se muestra si sale bien
 
         synchronized (SigouamStore.obtenerLock(getServletContext())) { // Bloquea el sistema para que dos peticiones no choquen
+          try { // Las acciones leen y guardan en la BD
             switch (accion) { // Decide qué hacer según la acción
                 case "agregar_accion": // Agregar diagnóstico/estudio/medicamento
                     error = agregarAccion(request); // Agrega una indicación a la pila
@@ -57,6 +60,12 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
                     error = "La acción solicitada no es válida."; // Mensaje de acción inválida
                     break; // Sale del switch
             }
+          } catch (SQLException | BdException e) { // Si la BD falló
+            log("Error de base de datos en consultorio (" + accion + ")", e); // Guarda el detalle en el log de Tomcat
+            error = "No se pudo guardar en la base de datos. Inténtalo de nuevo."; // Mensaje para el usuario
+          } finally { // Siempre
+            SigouamStore.invalidar(); // Lo siguiente que se lea vendrá fresco de la BD
+          }
         }
 
         if (SigouamStore.esAjax(request)) { // Si la petición vino por AJAX
@@ -75,42 +84,46 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
         response.sendRedirect(request.getContextPath() + "/index.jsp?vista=" + vista); // Redirige a la vista elegida
     }
 
-    private String agregarAccion(HttpServletRequest request) { // Registra una nueva acción clínica
+    private String agregarAccion(HttpServletRequest request) throws SQLException { // Registra una nueva acción clínica
         Paciente enAtencion = SigouamStore.pacienteEnAtencion(getServletContext()); // Paciente en consulta
         if (enAtencion == null) return "No hay un paciente en atención."; // Si no hay paciente devuelve error
 
-        guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
+        Consulta consulta = guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
+        if (consulta == null) return "No se encontró la consulta en curso."; // Sin consulta no hay dónde agregar
 
         ResultadoIndicacion validacion = validarYConstruirIndicacion(request, false); // Valida y arma la indicación
         if (validacion.error != null) { // Si hay error
             return validacion.error; // Lo devuelve
         }
 
-        int id = SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_ACCION); // Genera el id de la indicación
-        validacion.accion.setId(id); // Se lo asigna
+        ConsultaDao.agregarAccion(consulta.getId(), validacion.accion); // La guarda en la BD (le asigna su id)
         SigouamStore.deshacer(getServletContext()).push(validacion.accion); // La mete a la pila (para poder deshacer)
         return null; // Sin error
     }
 
-    private void deshacer(HttpServletRequest request) { // Quita la última acción registrada
-        guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
+    private void deshacer(HttpServletRequest request) throws SQLException { // Quita la última acción registrada
+        Consulta consulta = guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
         Pila<AccionClinica> pila = SigouamStore.deshacer(getServletContext()); // Pila de indicaciones
-        if (!pila.isEmpty()) { // Si tiene indicaciones
+        if (consulta != null && !pila.isEmpty()) { // Si tiene indicaciones
             pila.pop(); // Quita la última
+            ConsultaDao.eliminarUltimaAccion(consulta.getId()); // Y la borra de la BD
         }
     }
 
-    private void guardarBorrador(HttpServletRequest request) { // Guarda la consulta sin finalizarla
+    private void guardarBorrador(HttpServletRequest request) throws SQLException { // Guarda la consulta sin finalizarla
         guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
     }
 
-    private ResultadoFinalizacion finalizar(HttpServletRequest request) { // Cierra la consulta actual
+    private ResultadoFinalizacion finalizar(HttpServletRequest request) throws SQLException { // Cierra la consulta actual
         Paciente paciente = SigouamStore.pacienteEnAtencion(getServletContext()); // Paciente en consulta
         if (paciente == null) { // Si no hay paciente
             return new ResultadoFinalizacion("No hay un paciente en atención para finalizar.", null); // Devuelve error
         }
 
-        guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
+        Consulta consulta = guardarCamposClinicos(request); // Guarda lo escrito en los campos clínicos
+        if (consulta == null) { // Si no existe la consulta en curso
+            return new ResultadoFinalizacion("No se encontró la consulta en curso.", null); // Devuelve error
+        }
 
         List<String> errores = new ArrayList<>(); // Lista de errores encontrados
         String sintomas = trim(request.getParameter("sintomas")); // Síntomas escritos
@@ -152,8 +165,7 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
             acciones.agregar(a); // La agrega a la lista
         }
         if (accionPendiente != null) { // Si quedó una indicación escrita
-            accionPendiente.setId(SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_ACCION)); // Le asigna un id
-            acciones.agregar(accionPendiente); // La agrega a la lista
+            acciones.agregar(accionPendiente); // La agrega a la lista (la BD le asigna su id al finalizar)
         }
 
         // Revalidación final de existencias en backend antes de emitir receta
@@ -181,15 +193,7 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
             }
         }
 
-        Consulta consulta = SigouamStore.consultaBorrador(getServletContext()); // Consulta en borrador
-        if (consulta == null) { // Si no existe
-            consulta = new Consulta( // Crea una nueva
-                    SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_CONSULTA), // con un id nuevo
-                    paciente); // para el paciente
-        }
-
         consulta.setAcciones(acciones); // Guarda las indicaciones
-        consulta.setHoraFin(LocalDateTime.now()); // Guarda la hora de fin
         consulta.setPaciente(paciente); // Guarda el paciente
 
         // Solo medicamentos van a farmacia
@@ -201,18 +205,13 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
             }
         }
 
-        if (itemsReceta.tamanio() > 0) { // Si hay medicamentos
-            int folioNum = SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_RECETA); // Genera el folio de la receta
-            Receta receta = new Receta("RX-" + folioNum, paciente, itemsReceta); // Crea la receta con folio RX-
-            SigouamStore.colaFarmacia(getServletContext()).agregar(receta); // La manda a la cola de farmacia
+        // En la BD, todo junto: cierra la consulta (entra a la pila del historial y cuenta como atendido),
+        // el paciente sale del consultorio y, si hay medicamentos, la receta entra a la cola de farmacia
+        String errorBd = ConsultaDao.finalizar(consulta, paciente, accionPendiente, itemsReceta.tamanio() > 0); // Una sola transacción
+        if (errorBd != null) { // Si otra computadora ya la había finalizado
+            return new ResultadoFinalizacion(errorBd, null); // Devuelve el error
         }
-
-        SigouamStore.historial(getServletContext()).push(consulta); // Guarda la consulta en el historial
-        SigouamStore.incrementarAtendidos(getServletContext()); // Suma un paciente atendido hoy
-
         pila.vaciar(); // Vacía la pila de indicaciones
-        SigouamStore.setPacienteEnAtencion(getServletContext(), null); // Ya no hay paciente en consulta
-        SigouamStore.setConsultaBorrador(getServletContext(), null); // Ya no hay consulta en borrador
 
         String msg = itemsReceta.tamanio() > 0 // Elige el mensaje de éxito
                 ? "Consulta finalizada y enviada a farmacia correctamente." // Si hubo receta
@@ -362,23 +361,31 @@ public class ConsultorioServlet extends HttpServlet { // Servlet que maneja la c
         return null; // Dosis válida
     }
 
-    private void guardarCamposClinicos(HttpServletRequest request) { // Copia los campos del formulario al borrador
+    /** Copia los campos del formulario a la consulta en curso y los guarda en la BD. Devuelve la consulta (o null si no hay). */
+    private Consulta guardarCamposClinicos(HttpServletRequest request) throws SQLException { // Copia los campos del formulario al borrador
         Consulta consulta = SigouamStore.consultaBorrador(getServletContext()); // Consulta en borrador
         if (consulta == null) { // Si no existe
             Paciente p = SigouamStore.pacienteEnAtencion(getServletContext()); // Paciente en consulta
-            if (p == null) return; // Si no hay paciente no guarda nada
-            consulta = new Consulta( // Crea la consulta en borrador
-                    SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_CONSULTA), p); // con un id nuevo para el paciente
-            SigouamStore.setConsultaBorrador(getServletContext(), consulta); // La guarda como consulta en curso
+            if (p == null) return null; // Si no hay paciente no guarda nada
+            ConsultaDao.crearBorrador(p); // Crea la consulta en borrador en la BD
+            SigouamStore.invalidar(); // Olvida lo leído para volver a leerla
+            consulta = SigouamStore.consultaBorrador(getServletContext()); // La lee ya con su id
+            if (consulta == null) return null; // No debería pasar
         }
-        String sintomas = request.getParameter("sintomas"); // Síntomas escritos
-        String antecedentes = request.getParameter("antecedentes"); // Antecedentes escritos
-        String observaciones = request.getParameter("observaciones"); // Observaciones escritas
-        String signos = request.getParameter("signos"); // Signos vitales escritos
-        if (sintomas != null) consulta.setSintomas(sintomas.trim()); // Si vienen los síntomas los guarda
-        if (antecedentes != null) consulta.setAntecedentes(antecedentes.trim()); // Si vienen los antecedentes los guarda
-        if (observaciones != null) consulta.setObservaciones(observaciones.trim()); // Si vienen las observaciones las guarda
-        if (signos != null) consulta.setSignosVitales(signos.trim()); // Si vienen los signos vitales los guarda
+        String sintomas = trimONull(request.getParameter("sintomas")); // Síntomas escritos
+        String antecedentes = trimONull(request.getParameter("antecedentes")); // Antecedentes escritos
+        String observaciones = trimONull(request.getParameter("observaciones")); // Observaciones escritas
+        String signos = trimONull(request.getParameter("signos")); // Signos vitales escritos
+        if (sintomas != null) consulta.setSintomas(sintomas); // Si vienen los síntomas los guarda
+        if (antecedentes != null) consulta.setAntecedentes(antecedentes); // Si vienen los antecedentes los guarda
+        if (observaciones != null) consulta.setObservaciones(observaciones); // Si vienen las observaciones las guarda
+        if (signos != null) consulta.setSignosVitales(signos); // Si vienen los signos vitales los guarda
+        ConsultaDao.actualizarCampos(consulta.getId(), sintomas, signos, antecedentes, observaciones); // Los guarda en la BD (null = no cambiar)
+        return consulta; // Devuelve la consulta en curso
+    }
+
+    private static String trimONull(String v) { // Quita espacios, pero respeta null (campo que no se envió)
+        return v == null ? null : v.trim(); // null se queda null
     }
 
     private static String trim(String v) { // Quita espacios de un texto

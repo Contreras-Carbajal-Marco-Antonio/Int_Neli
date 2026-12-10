@@ -6,8 +6,11 @@ import jakarta.servlet.http.HttpServlet; // Clase base de los servlets HTTP
 import jakarta.servlet.http.HttpServletRequest; // Petición que llega del navegador
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 import mx.edu.utez.int_nelida.Adicionales.*; // Importa modelos y estructuras propias
+import mx.edu.utez.int_nelida.bd.BdException; // Error al leer de la BD
+import mx.edu.utez.int_nelida.bd.RecetaDao; // Recetas en la BD
 
 import java.io.IOException; // Excepción de entrada/salida
+import java.sql.SQLException; // Error de base de datos
 import java.util.LinkedHashMap; // Mapa que respeta el orden de inserción
 import java.util.Map; // Interfaz de mapa (llave -> valor)
 
@@ -25,12 +28,19 @@ public class FarmaciaServlet extends HttpServlet { // Servlet que despacha recet
         String mensajeExito = "Receta despachada correctamente."; // Mensaje que se muestra si sale bien
 
         synchronized (SigouamStore.obtenerLock(getServletContext())) { // Bloquea el sistema para que dos peticiones no choquen
-            if ("despachar".equals(accion)) { // Si se pidió despachar
-                ResultadoDespacho res = despachar(); // Intenta despachar la siguiente receta
-                error = res.error; // Guarda el error (si hubo)
-                if (res.mensaje != null) mensajeExito = res.mensaje; // Si hay mensaje de éxito lo usa
-            } else { // Si la acción no es despachar
-                error = "La acción solicitada no es válida."; // Mensaje de acción inválida
+            try { // La acción lee y guarda en la BD
+                if ("despachar".equals(accion)) { // Si se pidió despachar
+                    ResultadoDespacho res = despachar(); // Intenta despachar la siguiente receta
+                    error = res.error; // Guarda el error (si hubo)
+                    if (res.mensaje != null) mensajeExito = res.mensaje; // Si hay mensaje de éxito lo usa
+                } else { // Si la acción no es despachar
+                    error = "La acción solicitada no es válida."; // Mensaje de acción inválida
+                }
+            } catch (SQLException | BdException e) { // Si la BD falló
+                log("Error de base de datos en farmacia", e); // Guarda el detalle en el log de Tomcat
+                error = "No se pudo guardar en la base de datos. Inténtalo de nuevo."; // Mensaje para el usuario
+            } finally { // Siempre
+                SigouamStore.invalidar(); // Lo siguiente que se lea vendrá fresco de la BD
             }
         }
 
@@ -46,7 +56,7 @@ public class FarmaciaServlet extends HttpServlet { // Servlet que despacha recet
         response.sendRedirect(request.getContextPath() + "/index.jsp?vista=farmacia"); // Regresa a la vista de farmacia
     }
 
-    private ResultadoDespacho despachar() { // Atiende la receta al frente de la cola y descuenta inventario
+    private ResultadoDespacho despachar() throws SQLException { // Atiende la receta al frente de la cola y descuenta inventario
         Cola<Receta> cola = SigouamStore.colaFarmacia(getServletContext()); // Obtiene la cola de recetas
         if (cola.estaVacia()) { // Si no hay recetas en la cola
             return new ResultadoDespacho("No hay recetas pendientes para despachar.", null); // Devuelve el error de cola vacía
@@ -63,6 +73,8 @@ public class FarmaciaServlet extends HttpServlet { // Servlet que despacha recet
             totalesPorMed.put(nombre, totalesPorMed.getOrDefault(nombre, 0) + Math.max(1, item.getCantidad())); // Suma la cantidad pedida (mínimo 1)
         }
 
+        Map<Integer, Integer> descontarPorId = new LinkedHashMap<>(); // id de medicamento -> unidades a descontar
+        Map<Integer, String> nombrePorId = new LinkedHashMap<>(); // id de medicamento -> nombre (para los mensajes)
         for (Map.Entry<String, Integer> entry : totalesPorMed.entrySet()) { // Revisa cada medicamento de la receta
             String nombreMed = entry.getKey(); // Nombre del medicamento
             int requerido = entry.getValue(); // Cantidad total requerida
@@ -75,21 +87,16 @@ public class FarmaciaServlet extends HttpServlet { // Servlet que despacha recet
                         null // Sin mensaje de éxito
                 );
             }
+            descontarPorId.merge(med.getId(), requerido, Integer::sum); // Lo que se va a descontar de este medicamento
+            nombrePorId.put(med.getId(), med.getNombre()); // Su nombre
         }
 
-        Receta receta = cola.atender(); // Saca la primera receta (FIFO)
-        receta.setEstado("despachada"); // La marca como despachada
-
-        // Descontar inventario
-        for (int i = 0; i < items.tamanio(); i++) { // Recorre los medicamentos de la receta
-            AccionClinica item = items.obtener(i); // Medicamento actual
-            Medicamento med = SigouamStore.buscarMedicamentoPorNombre( // Lo busca en el catálogo
-                    getServletContext(), item.getDescripcion()); // Por su nombre
-            if (med != null) { // Si existe
-                int nueva = med.getCantidad() - Math.max(1, item.getCantidad()); // Calcula las nuevas existencias
-                med.setCantidad(Math.max(0, nueva)); // Las guarda (nunca menos de 0)
-            }
+        // En la BD, todo junto: marca la receta como despachada y descuenta el inventario
+        String errorBd = RecetaDao.despachar(siguiente, descontarPorId, nombrePorId); // Una sola transacción
+        if (errorBd != null) { // Si otra computadora se adelantó o ya no alcanzan las existencias
+            return new ResultadoDespacho(errorBd, null); // Devuelve el error (no se cambió nada)
         }
+        Receta receta = cola.atender(); // Saca la primera receta de la cola (FIFO)
         return new ResultadoDespacho(null, "Receta " + receta.getFolio() + " despachada correctamente."); // Devuelve el mensaje de éxito con el folio
     }
 

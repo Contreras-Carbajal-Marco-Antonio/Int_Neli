@@ -6,7 +6,10 @@ import jakarta.servlet.http.HttpServlet; // Clase base de los servlets HTTP
 import jakarta.servlet.http.HttpServletRequest; // Petición que llega del navegador
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 
+import mx.edu.utez.int_nelida.bd.BdException; // Error al leer de la BD
+
 import java.io.IOException; // Excepción de entrada/salida
+import java.sql.SQLException; // Error de base de datos
 
 /**
  * Atiende las peticiones de la vista "Atender" del doctor:
@@ -29,17 +32,25 @@ public class DoctorAtenderServlet extends HttpServlet { // Servlet para que el d
         String mensajeExito = null; // Mensaje que se muestra si sale bien
 
         synchronized (SigouamStore.obtenerLock(getServletContext())) { // Bloquea el sistema para que dos peticiones no choquen
-            if ("llamar".equals(accion)) { // Solo permite llamar al siguiente paciente
-                SigouamStore.ResultadoLlamado res = SigouamStore.llamarSiguientePaciente( // Llama al siguiente si no hay nadie en revisión
-                        getServletContext(), request.getParameter("consultorio"));
-                error = res.error; // Guarda el error (si hubo)
-                if (res.esConflicto) { // Si ya había un paciente en revisión
-                    errorStatus = HttpServletResponse.SC_CONFLICT; // Usa el código 409 (conflicto)
-                }
-                mensajeExito = res.mensaje; // Mensaje de éxito
-            } else { // Cualquier otra acción (ej. registrar/editar/eliminar) no está permitida aquí
-                error = "La acción solicitada no es válida."; // Mensaje de acción inválida
-            }
+          try { // Llamar lee y guarda en la BD
+              if ("llamar".equals(accion)) { // Solo permite llamar al siguiente paciente
+                  SigouamStore.ResultadoLlamado res = SigouamStore.llamarSiguientePaciente( // Llama al siguiente si no hay nadie en revisión
+                          getServletContext(), request.getParameter("consultorio"));
+                  error = res.error; // Guarda el error (si hubo)
+                  if (res.esConflicto) { // Si ya había un paciente en revisión
+                      errorStatus = HttpServletResponse.SC_CONFLICT; // Usa el código 409 (conflicto)
+                  }
+                  mensajeExito = res.mensaje; // Mensaje de éxito
+              } else { // Cualquier otra acción (ej. registrar/editar/eliminar) no está permitida aquí
+                  error = "La acción solicitada no es válida."; // Mensaje de acción inválida
+              }
+          } catch (SQLException | BdException e) { // Si la BD falló
+            log("Error de base de datos al llamar paciente", e); // Guarda el detalle en el log de Tomcat
+            error = "No se pudo guardar en la base de datos. Inténtalo de nuevo."; // Mensaje para el usuario
+            errorStatus = HttpServletResponse.SC_INTERNAL_SERVER_ERROR; // Código 500
+          } finally { // Siempre
+            SigouamStore.invalidar(); // Lo siguiente que se lea vendrá fresco de la BD
+          }
         }
 
         if (SigouamStore.esAjax(request)) { // Si la petición vino por AJAX

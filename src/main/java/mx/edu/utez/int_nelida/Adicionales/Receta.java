@@ -4,6 +4,8 @@ import java.time.LocalDateTime; // Clase para manejar fecha y hora
 import java.time.format.DateTimeFormatter; // Clase para dar formato a fechas/horas
 
 public class Receta { // Representa una receta enviada a farmacia
+    private int id; // Id de la receta en la base de datos (el folio es "RX-" + id)
+    private int idConsulta; // Consulta que generó la receta (sus medicamentos vienen de ahí)
     private String folio; // Folio único de la receta
     private int pacienteId; // Id del paciente
     private String pacienteNombre; // Nombre del paciente
@@ -28,6 +30,22 @@ public class Receta { // Representa una receta enviada a farmacia
         this.estado = "pendiente"; // Toda receta inicia pendiente
         this.horaEmision = LocalDateTime.now(); // Registra la hora actual
         this.items = items != null ? items : new Lista<>(); // Usa los items recibidos o una lista vacía
+    }
+
+    public int getId() { // Obtiene el id en la base de datos
+        return id; // Regresa el id
+    }
+
+    public void setId(int id) { // Cambia el id
+        this.id = id; // Asigna el nuevo id
+    }
+
+    public int getIdConsulta() { // Obtiene la consulta de origen
+        return idConsulta; // Regresa el id de la consulta
+    }
+
+    public void setIdConsulta(int idConsulta) { // Cambia la consulta de origen
+        this.idConsulta = idConsulta; // Asigna el nuevo id
     }
 
     public String getFolio() { // Obtiene el folio

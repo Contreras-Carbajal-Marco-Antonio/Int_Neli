@@ -4,12 +4,12 @@
 #
 #  Se corre UNA vez, como root, en el VPS (82.180.161.33):
 #    ssh root@82.180.161.33 "mkdir -p /tmp/sigouam-deploy"
-#    scp deploy/bd-remota.sh database/sigouam.sql root@82.180.161.33:/tmp/sigouam-deploy/
+#    scp deploy/bd-remota.sh database/sigouam.sql database/sigouam_tablas.sql root@82.180.161.33:/tmp/sigouam-deploy/
 #    ssh -t root@82.180.161.33 "bash /tmp/sigouam-deploy/bd-remota.sh"
 #
 #  Qué hace:
 #   1. Crea la BD sigouam_dev (SEPARADA de sigouam_prod: desarrollar no toca
-#      los datos reales) con el script database/sigouam.sql
+#      los datos reales) con database/sigouam.sql y database/sigouam_tablas.sql
 #   2. Crea el usuario MySQL sigouam_dev@'%' (puede entrar desde cualquier IP)
 #      con contraseña aleatoria y permisos SOLO sobre sigouam_dev.
 #      Si el servidor tiene SSL, el usuario queda obligado a conectarse cifrado.
@@ -54,6 +54,7 @@ else
         | sed -e "s/^CREATE DATABASE IF NOT EXISTS sigouam\$/CREATE DATABASE IF NOT EXISTS ${BD}/" \
               -e "s/^USE sigouam;\$/USE ${BD};/" \
         | mysql -u superadmin
+    if [ -f "$ORIGEN/sigouam_tablas.sql" ]; then tr -d '\r' < "$ORIGEN/sigouam_tablas.sql" | mysql -u superadmin "$BD"; fi
     echo "${BD} creada con las contraseñas de desarrollo (Doctor2026!, Farmacia2026!, Recepcion2026!)"
 fi
 

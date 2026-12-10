@@ -5,129 +5,136 @@ import jakarta.servlet.http.HttpServletRequest; // Petición HTTP (para saber si
 import jakarta.servlet.http.HttpServletResponse; // Respuesta HTTP (para responder JSON)
 import java.io.IOException; // Excepción de entrada/salida
 import java.io.PrintWriter; // Escritor de texto de la respuesta
+import java.sql.SQLException; // Error de base de datos
+import java.util.HashMap; // Mapa llave -> valor
+import java.util.Map; // Interfaz de mapa
 import mx.edu.utez.int_nelida.Adicionales.*; // Importa modelos y estructuras propias
+import mx.edu.utez.int_nelida.bd.BdException; // Error de BD sin "throws"
+import mx.edu.utez.int_nelida.bd.ConsultaDao; // Consultas e indicaciones en la BD
+import mx.edu.utez.int_nelida.bd.MedicamentoDao; // Inventario en la BD
+import mx.edu.utez.int_nelida.bd.PacienteDao; // Pacientes en la BD
+import mx.edu.utez.int_nelida.bd.RecetaDao; // Recetas en la BD
 
 /**
- * Acceso centralizado a las estructuras en memoria (ServletContext).
+ * Acceso centralizado a los datos del sistema.
+ *
+ * Los datos viven en MySQL. Cada vez que una página o servlet pide la cola de triage,
+ * la cola de farmacia, las pilas o el inventario, se leen de la base de datos y se
+ * cargan en las MISMAS estructuras propias de antes (ColaPrioridad, Cola, Pila, Lista).
+ * Así varias computadoras ven los mismos datos y nada se pierde al reiniciar Tomcat.
+ *
+ * Para no repetir consultas, lo leído se guarda solo mientras dura la petición actual
+ * (CachePeticionFilter lo borra al empezar y al terminar cada petición). Después de
+ * guardar algo en la BD se llama a invalidar() para que la siguiente lectura sea fresca.
  */
-public final class SigouamStore { // Clase "almacén": guarda y entrega los datos en memoria
+public final class SigouamStore { // Clase "almacén": entrega los datos cargados de la BD
 
-    public static final String COLA_TRIAGE = "colaTriage"; // Llave de la cola de pacientes en triage
-    public static final String COLA_FARMACIA = "colaFarmacia"; // Llave de la cola de recetas en farmacia
-    public static final String PILA_HISTORIAL = "pilaHistorial"; // Llave de la pila de consultas terminadas
-    public static final String PILA_DESHACER = "pilaDeshacer"; // Llave de la pila para deshacer acciones
-    public static final String LISTA_MEDICAMENTOS = "listaMedicamentos"; // Llave del catálogo de medicamentos
-    public static final String PACIENTE_ATENCION = "pacienteEnAtencion"; // Llave del paciente que se atiende ahora
-    public static final String CONSULTA_BORRADOR = "consultaBorrador"; // Llave de la consulta en curso
-    public static final String SEQ_PACIENTE = "seqPaciente"; // Llave del contador de ids de pacientes
-    public static final String SEQ_MEDICAMENTO = "seqMedicamento"; // Llave del contador de ids de medicamentos
-    public static final String SEQ_ACCION = "seqAccion"; // Llave del contador de ids de acciones
-    public static final String SEQ_CONSULTA = "seqConsulta"; // Llave del contador de ids de consultas
-    public static final String SEQ_RECETA = "seqReceta"; // Llave del contador de folios de recetas
-    public static final String ATENDIDOS_DIA = "atendidosDia"; // Llave del total de pacientes atendidos hoy
     public static final String LOCK_SISTEMA = "sigouamLock"; // Candado de sincronización para operaciones críticas
+
+    /** Datos ya leídos en la petición actual (cada hilo de Tomcat atiende una petición a la vez). */
+    private static final ThreadLocal<Map<String, Object>> CACHE = ThreadLocal.withInitial(HashMap::new); // Un mapa por hilo
 
     private SigouamStore() {} // Constructor privado: solo métodos estáticos
 
-    public static synchronized void inicializar(ServletContext ctx) { // Crea las estructuras si todavía no existen
+    public static synchronized void inicializar(ServletContext ctx) { // Crea el candado si todavía no existe
         if (ctx.getAttribute(LOCK_SISTEMA) == null) { // Si todavía no existe el candado del sistema
             ctx.setAttribute(LOCK_SISTEMA, new Object()); // Lo crea (un objeto que sirve de candado)
         }
-        if (ctx.getAttribute(COLA_TRIAGE) == null) { // Si no existe la cola de triage
-            ctx.setAttribute(COLA_TRIAGE, new ColaPrioridad()); // La crea vacía
-        }
-        if (ctx.getAttribute(COLA_FARMACIA) == null) { // Si no existe la cola de farmacia
-            ctx.setAttribute(COLA_FARMACIA, new Cola<Receta>()); // La crea vacía
-        }
-        if (ctx.getAttribute(PILA_HISTORIAL) == null) { // Si no existe la pila de historial
-            ctx.setAttribute(PILA_HISTORIAL, new Pila<Consulta>()); // La crea vacía
-        }
-        if (ctx.getAttribute(PILA_DESHACER) == null) { // Si no existe la pila de deshacer
-            ctx.setAttribute(PILA_DESHACER, new Pila<AccionClinica>()); // La crea vacía
-        }
-        if (ctx.getAttribute(LISTA_MEDICAMENTOS) == null) { // Si no existe el catálogo
-            Lista<Medicamento> meds = new Lista<>(); // Crea la lista de medicamentos
-            meds.agregar(new Medicamento(1, "Ácido acetilsalicílico", 42, "Analgésico", "2027-06-01")); // Medicamento inicial 1
-            meds.agregar(new Medicamento(2, "Atorvastatina", 120, "Cardiovascular", "2028-01-15")); // Medicamento inicial 2
-            meds.agregar(new Medicamento(3, "Nitroglicerina", 80, "Cardiovascular", "2026-12-01")); // Medicamento inicial 3
-            meds.agregar(new Medicamento(4, "Paracetamol", 200, "Analgésico", "2027-09-20")); // Medicamento inicial 4
-            ctx.setAttribute(LISTA_MEDICAMENTOS, meds); // Guarda el catálogo en el contexto
-            ctx.setAttribute(SEQ_MEDICAMENTO, 5); // El siguiente medicamento tendrá id 5
-        }
-        if (ctx.getAttribute(SEQ_PACIENTE) == null) ctx.setAttribute(SEQ_PACIENTE, 1); // Ids de pacientes inician en 1
-        if (ctx.getAttribute(SEQ_ACCION) == null) ctx.setAttribute(SEQ_ACCION, 1); // Ids de acciones inician en 1
-        if (ctx.getAttribute(SEQ_CONSULTA) == null) ctx.setAttribute(SEQ_CONSULTA, 1); // Ids de consultas inician en 1
-        if (ctx.getAttribute(SEQ_RECETA) == null) ctx.setAttribute(SEQ_RECETA, 1000); // Folios de receta inician en 1000
-        if (ctx.getAttribute(ATENDIDOS_DIA) == null) ctx.setAttribute(ATENDIDOS_DIA, 0); // Atendidos del día inician en 0
     }
 
-    @SuppressWarnings("unchecked") // Silencia la advertencia del cast
+    /** Olvida lo leído para que la siguiente lectura vuelva a ir a la BD. */
+    public static void invalidar() { // Se llama después de guardar cambios
+        CACHE.get().clear(); // Vacía el mapa de la petición actual
+    }
+
+    /** Libera la memoria del hilo al terminar la petición. */
+    public static void terminarPeticion() { // Lo llama CachePeticionFilter
+        CACHE.remove(); // Quita el mapa del hilo
+    }
+
+    /** Lee un dato de la BD una sola vez por petición. */
+    @SuppressWarnings("unchecked") // El tipo lo garantiza cada método que llama
+    private static <T> T cargar(String llave, Cargador<T> cargador) { // Devuelve el dato guardado o lo lee
+        Map<String, Object> cache = CACHE.get(); // Datos de esta petición
+        if (cache.containsKey(llave)) return (T) cache.get(llave); // Ya se leyó (aunque sea null)
+        try { // Intenta leer de la BD
+            T valor = cargador.cargar(); // Consulta la BD
+            cache.put(llave, valor); // Lo guarda para el resto de la petición
+            return valor; // Lo devuelve
+        } catch (SQLException e) { // Si la BD falló
+            throw new BdException("No se pudo leer " + llave + " de la base de datos: " + e.getMessage(), e); // Error sin "throws"
+        }
+    }
+
+    private interface Cargador<T> { // Algo que lee un dato de la BD
+        T cargar() throws SQLException; // Puede fallar con SQLException
+    }
+
+    /** Pacientes en espera dentro de la cola de prioridad (alta primero; misma prioridad, por llegada). */
     public static ColaPrioridad colaTriage(ServletContext ctx) { // Devuelve la cola de triage
-        return (ColaPrioridad) ctx.getAttribute(COLA_TRIAGE); // La lee del contexto
+        return cargar("colaTriage", () -> { // Lee una vez por petición
+            ColaPrioridad cola = new ColaPrioridad(); // Cola vacía
+            for (Paciente p : PacienteDao.listarEnEspera()) cola.agregar(p); // Encola en orden de llegada: la cola los acomoda por prioridad
+            return cola; // Devuelve la cola llena
+        });
     }
 
-    @SuppressWarnings("unchecked") // Silencia la advertencia del cast genérico
+    /** Recetas pendientes en la cola FIFO de farmacia. */
     public static Cola<Receta> colaFarmacia(ServletContext ctx) { // Devuelve la cola de farmacia
-        return (Cola<Receta>) ctx.getAttribute(COLA_FARMACIA); // La lee del contexto
+        return cargar("colaFarmacia", () -> { // Lee una vez por petición
+            Cola<Receta> cola = new Cola<>(); // Cola vacía
+            for (Receta r : RecetaDao.listarPendientes()) cola.agregar(r); // La más antigua queda al frente
+            return cola; // Devuelve la cola llena
+        });
     }
 
-    @SuppressWarnings("unchecked") // Silencia la advertencia del cast genérico
+    /** Consultas finalizadas hoy en la pila del historial (la más reciente en la cima). */
     public static Pila<Consulta> historial(ServletContext ctx) { // Devuelve la pila de historial
-        return (Pila<Consulta>) ctx.getAttribute(PILA_HISTORIAL); // La lee del contexto
+        return cargar("historial", () -> { // Lee una vez por petición
+            Pila<Consulta> pila = new Pila<>(); // Pila vacía
+            for (Consulta c : ConsultaDao.listarHistorialDelDia()) pila.push(c); // Apila de la más antigua a la más reciente
+            return pila; // Devuelve la pila llena
+        });
     }
 
-    @SuppressWarnings("unchecked") // Silencia la advertencia del cast genérico
+    /** Indicaciones de la consulta en curso en la pila de deshacer (la última en la cima). */
     public static Pila<AccionClinica> deshacer(ServletContext ctx) { // Devuelve la pila de deshacer
-        return (Pila<AccionClinica>) ctx.getAttribute(PILA_DESHACER); // La lee del contexto
+        return cargar("deshacer", () -> { // Lee una vez por petición
+            Pila<AccionClinica> pila = new Pila<>(); // Pila vacía
+            Consulta borrador = consultaBorrador(ctx); // Consulta en curso
+            if (borrador != null) { // Si hay una
+                Lista<AccionClinica> acciones = borrador.getAcciones(); // Sus indicaciones en orden
+                for (int i = 0; i < acciones.tamanio(); i++) pila.push(acciones.obtener(i)); // Las apila en orden
+            }
+            return pila; // Devuelve la pila
+        });
     }
 
-    @SuppressWarnings("unchecked") // Silencia la advertencia del cast genérico
+    /** Inventario de medicamentos activos, ordenado por id. */
     public static Lista<Medicamento> medicamentos(ServletContext ctx) { // Devuelve el catálogo de medicamentos
-        return (Lista<Medicamento>) ctx.getAttribute(LISTA_MEDICAMENTOS); // Lo lee del contexto
+        return cargar("medicamentos", MedicamentoDao::listarActivos); // Lee una vez por petición
     }
 
     public static Paciente pacienteEnAtencion(ServletContext ctx) { // Devuelve el paciente en consulta
-        return (Paciente) ctx.getAttribute(PACIENTE_ATENCION); // Lo lee del contexto (puede ser null)
-    }
-
-    public static void setPacienteEnAtencion(ServletContext ctx, Paciente p) { // Cambia el paciente en consulta
-        ctx.setAttribute(PACIENTE_ATENCION, p); // Lo guarda en el contexto
+        return cargar("pacienteEnAtencion", PacienteDao::buscarEnAtencion); // Puede ser null
     }
 
     public static Consulta consultaBorrador(ServletContext ctx) { // Devuelve la consulta en curso
-        return (Consulta) ctx.getAttribute(CONSULTA_BORRADOR); // La lee del contexto (puede ser null)
-    }
-
-    public static void setConsultaBorrador(ServletContext ctx, Consulta c) { // Cambia la consulta en curso
-        ctx.setAttribute(CONSULTA_BORRADOR, c); // La guarda en el contexto
-    }
-
-    public static synchronized int nextId(ServletContext ctx, String key) { // Genera el siguiente id de un contador (seguro entre hilos)
-        Integer actual = (Integer) ctx.getAttribute(key); // Lee el valor actual del contador
-        if (actual == null) actual = 1; // Si no existe, empieza en 1
-        ctx.setAttribute(key, actual + 1); // Guarda el contador incrementado
-        return actual; // Devuelve el id a usar
-    }
-
-    public static void incrementarAtendidos(ServletContext ctx) { // Suma uno a los atendidos del día
-        Integer n = (Integer) ctx.getAttribute(ATENDIDOS_DIA); // Lee el total actual
-        if (n == null) n = 0; // Si no existe, parte de 0
-        ctx.setAttribute(ATENDIDOS_DIA, n + 1); // Guarda el total + 1
+        return cargar("consultaBorrador", ConsultaDao::buscarBorrador); // Puede ser null
     }
 
     public static int atendidosDia(ServletContext ctx) { // Devuelve los atendidos del día
-        Integer n = (Integer) ctx.getAttribute(ATENDIDOS_DIA); // Lee el total
-        return n == null ? 0 : n; // Si no existe devuelve 0
+        Integer n = cargar("atendidosDia", ConsultaDao::contarAtendidosHoy); // Consultas finalizadas hoy
+        return n == null ? 0 : n; // Si no hay dato devuelve 0
     }
 
     /*
      * ----- Búsquedas en el catálogo de medicamentos -----
      * Se usan MergeSort y BusquedaBinaria (Adicionales), hechos a mano.
      *
-     * Nota: la lista de medicamentos siempre queda ordenada por ID, porque cada
-     * medicamento nuevo se agrega al final con un ID consecutivo (nextId) y eliminar
-     * no cambia el orden de los demás. Por eso la búsqueda por ID puede hacerse
-     * directo sobre la lista y la posición encontrada es la misma que en la Lista.
+     * Nota: la lista de medicamentos siempre queda ordenada por ID, porque se lee de
+     * la BD con ORDER BY id_medicamento. Por eso la búsqueda binaria por ID puede
+     * hacerse directo sobre la lista y la posición encontrada es la misma que en la Lista.
      */
 
     /** Copia del catálogo en un arreglo, ordenada con MergeSort por el campo indicado. */
@@ -292,12 +299,11 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
      * Pasa al siguiente paciente de la cola de triage a consulta médica.
      * Debe llamarse dentro de un bloque sincronizado con {@link #obtenerLock(ServletContext)}.
      */
-    public static ResultadoLlamado llamarSiguientePaciente(ServletContext ctx, String consultorioSolicitado) { // Pasa al paciente más urgente a consultorio
+    public static ResultadoLlamado llamarSiguientePaciente(ServletContext ctx, String consultorioSolicitado) throws SQLException { // Pasa al paciente más urgente a consultorio
+        String mensajeConflicto = "Ya hay un paciente en revisión en el consultorio médico. Debes terminar su consulta antes de llamar a otro paciente."; // Mensaje para finalizar primero la consulta
         Paciente actualEnAtencion = pacienteEnAtencion(ctx); // Paciente que está en consulta
         if (actualEnAtencion != null) { // Si ya hay uno en revisión
-            return ResultadoLlamado.conflicto( // Devuelve conflicto
-                    "Ya hay un paciente en revisión en el consultorio médico. Debes terminar su consulta antes de llamar a otro paciente." // Mensaje para finalizar primero la consulta
-            );
+            return ResultadoLlamado.conflicto(mensajeConflicto); // Devuelve conflicto
         }
 
         ColaPrioridad cola = colaTriage(ctx); // Cola de triage
@@ -307,16 +313,14 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
 
         String consultorio = consultorioSolicitado == null ? "" : consultorioSolicitado.trim(); // Consultorio al que se llama
         if (consultorio.isEmpty()) consultorio = "Consultorio 02"; // Si no viene usa el Consultorio 02
+        if (consultorio.length() > 50) consultorio = consultorio.substring(0, 50); // Cabe en la columna de la BD
 
         Paciente siguiente = cola.atender(); // Saca al paciente de mayor prioridad
-        siguiente.setConsultorio(consultorio); // Le asigna el consultorio
-        setPacienteEnAtencion(ctx, siguiente); // Lo marca como paciente en atención
-
-        Consulta borrador = new Consulta( // Crea la consulta en borrador
-                nextId(ctx, SEQ_CONSULTA), // con un id nuevo
-                siguiente); // para este paciente
-        setConsultaBorrador(ctx, borrador); // La guarda como consulta en curso
-        deshacer(ctx).vaciar(); // Vacía la pila de indicaciones de la consulta anterior
+        // En la BD: lo pasa a "en atención" y abre su consulta en borrador (con la pila de deshacer vacía), todo en una transacción
+        String errorBd = PacienteDao.llamar(siguiente, consultorio); // null si salió bien
+        if (errorBd != null) { // Si otra computadora se adelantó
+            return errorBd.startsWith("Ya hay") ? ResultadoLlamado.conflicto(mensajeConflicto) : ResultadoLlamado.error(errorBd); // Conflicto (409) o error normal
+        }
         return ResultadoLlamado.ok( // Devuelve éxito
                 "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ")" // Mensaje con el paciente y el consultorio
         );

@@ -7,8 +7,11 @@ import jakarta.servlet.http.HttpServletRequest; // Petición que llega del naveg
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 import mx.edu.utez.int_nelida.Adicionales.ColaPrioridad; // Estructura cola con prioridad
 import mx.edu.utez.int_nelida.Adicionales.Paciente; // Modelo de paciente
+import mx.edu.utez.int_nelida.bd.BdException; // Error al leer de la BD
+import mx.edu.utez.int_nelida.bd.PacienteDao; // Pacientes en la BD
 
 import java.io.IOException; // Excepción de entrada/salida
+import java.sql.SQLException; // Error de base de datos
 import java.util.regex.Pattern; // Expresiones regulares para validar textos
 
 @WebServlet(name = "TriageServlet", urlPatterns = "/triage") // Atiende las peticiones a /triage
@@ -33,6 +36,7 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         String mensajeExito = "Operación realizada correctamente."; // Mensaje que se muestra si sale bien
 
         synchronized (SigouamStore.obtenerLock(getServletContext())) { // Bloquea el sistema para que dos peticiones no choquen
+          try { // Las acciones leen y guardan en la BD
             switch (accion) { // Decide qué hacer según la acción
                 case "registrar": // Alta de paciente
                     error = registrar(request); // Registra el paciente
@@ -59,6 +63,13 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
                     error = "La acción solicitada no es válida."; // Mensaje de acción inválida
                     break; // Sale del switch
             }
+          } catch (SQLException | BdException e) { // Si la BD falló
+            log("Error de base de datos en triage (" + accion + ")", e); // Guarda el detalle en el log de Tomcat
+            error = "No se pudo guardar en la base de datos. Inténtalo de nuevo."; // Mensaje para el usuario
+            errorStatus = HttpServletResponse.SC_INTERNAL_SERVER_ERROR; // Código 500
+          } finally { // Siempre
+            SigouamStore.invalidar(); // Lo siguiente que se lea vendrá fresco de la BD
+          }
         }
 
         if (SigouamStore.esAjax(request)) { // Si la petición vino por AJAX
@@ -77,7 +88,7 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         response.sendRedirect(request.getContextPath() + "/index.jsp?vista=triage"); // Regresa a la vista de triage
     }
 
-    private String registrar(HttpServletRequest request) { // Agrega un paciente a la cola de triage
+    private String registrar(HttpServletRequest request) throws SQLException { // Agrega un paciente a la cola de triage
         String nombre = trim(request.getParameter("nombre")); // Nombre del paciente
         String genero = trim(request.getParameter("genero")); // Género
         String motivo = trim(request.getParameter("motivo")); // Motivo de consulta
@@ -95,13 +106,12 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         if (motivo.isEmpty()) return "El motivo de consulta es obligatorio."; // El motivo es obligatorio
         if (prioridad < 1 || prioridad > 3) prioridad = 2; // Si la prioridad no es 1, 2 o 3 usa media
 
-        int id = SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_PACIENTE); // Genera el id del paciente
-        Paciente p = new Paciente(id, nombre, edad, genero, motivo, prioridad); // Crea el paciente con sus datos
-        SigouamStore.colaTriage(getServletContext()).agregar(p); // Lo agrega a la cola de prioridad
+        Paciente p = new Paciente(0, nombre, edad, genero, motivo, prioridad); // Crea el paciente con sus datos (la BD le da el id)
+        PacienteDao.insertar(p); // Lo guarda en la BD: desde ahí entra a la cola de prioridad
         return null; // Sin error
     }
 
-    private String actualizar(HttpServletRequest request) { // Modifica los datos de un paciente en espera
+    private String actualizar(HttpServletRequest request) throws SQLException { // Modifica los datos de un paciente en espera
         int id = parseInt(request.getParameter("id"), -1); // Id del paciente a editar
         if (id < 0) return "Identificador de paciente no válido."; // Si no es válido devuelve error
 
@@ -131,14 +141,18 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         existente.setMotivo(motivo); // Actualiza el motivo
         existente.setEdad(edad); // Actualiza la edad
         existente.setPrioridad(prioridad); // Actualiza la prioridad
+        if (!PacienteDao.actualizarEnEspera(existente)) { // Guarda los cambios en la BD
+            return "El paciente ya no se encuentra en la cola."; // Otra computadora ya lo llamó o lo eliminó
+        }
         cola.actualizar(existente); // Reacomoda al paciente en la cola
         return null; // Sin error
     }
 
-    private String eliminar(HttpServletRequest request) { // Quita un paciente de la cola
+    private String eliminar(HttpServletRequest request) throws SQLException { // Quita un paciente de la cola
         int id = parseInt(request.getParameter("id"), -1); // Id del paciente a eliminar
         if (id < 0) return "Identificador de paciente no válido."; // Si no es válido devuelve error
-        boolean eliminado = SigouamStore.colaTriage(getServletContext()).eliminarPorId(id); // Lo quita de la cola
+        boolean eliminado = SigouamStore.colaTriage(getServletContext()).eliminarPorId(id) // Lo quita de la cola
+                && PacienteDao.eliminarEnEspera(id); // y de la BD
         return eliminado ? null : "El paciente ya no se encuentra en la cola."; // Error si ya no estaba
     }
 
