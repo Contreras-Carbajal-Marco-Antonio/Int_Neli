@@ -1,215 +1,248 @@
-<%@ page contentType="text/html;charset=UTF-8" language="java" %><%-- Página HTML en UTF-8 escrita con Java --%>
-<%@ page import="mx.edu.utez.int_nelida.SigouamStore" %><%-- Importa el almacén de datos en memoria --%>
-<%@ page import="mx.edu.utez.int_nelida.Adicionales.*" %><%-- Importa modelos y estructuras propias --%>
-<% // Bloque Java que prepara los datos de la página
-    SigouamStore.inicializar(application); // Asegura que las estructuras existan
-    Lista<Medicamento> meds = SigouamStore.medicamentos(application); // Catálogo de medicamentos
-    int total = meds.tamanio(); // Total de medicamentos
-    int bajas = 0; // Contador de existencia baja
-    for (int i = 0; i < total; i++) { // Recorre el catálogo
-        if (meds.obtener(i).esExistenciaBaja()) bajas++; // Cuenta los que tienen existencia baja
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="mx.edu.utez.int_nelida.SigouamStore" %>
+<%@ page import="mx.edu.utez.int_nelida.Adicionales.*" %>
+<%-- Preparación de datos del catálogo de medicamentos --%>
+<%
+    SigouamStore.inicializar(application);
+    Lista<Medicamento> meds = SigouamStore.medicamentos(application);
+    int total = meds.tamanio();
+    int bajas = 0;
+    for (int i = 0; i < total; i++) {
+        if (meds.obtener(i).esExistenciaBaja()) {
+            bajas++;
+        }
     }
 
-    String editId = request.getParameter("edit"); // Id del medicamento a editar (si viene en la URL)
-    Medicamento editando = null; // Medicamento en edición (null = modo alta)
-    if (editId != null) { // Si se pidió editar
-        try { // Intenta convertir el id
-            editando = SigouamStore.buscarMedicamentoPorId(application, Integer.parseInt(editId)); // Lo busca con búsqueda binaria
-        } catch (Exception ignored) {} // Si el id no es válido, se ignora
+    String editId = request.getParameter("edit");
+    Medicamento editando = null;
+    if (editId != null) {
+        try {
+            editando = SigouamStore.buscarMedicamentoPorId(application, Integer.parseInt(editId));
+        } catch (Exception ignored) {
+        }
     }
 
-    // Ordenamiento (MergeSort) y búsqueda (BusquedaBinaria)
-    String orden = request.getParameter("orden"); // Campo por el que se ordena
-    if (orden == null || orden.isEmpty()) orden = "id"; // Por defecto ordena por id
-    boolean ascendente = !"desc".equals(request.getParameter("dir")); // Ascendente salvo que se pida "desc"
-    String buscar = request.getParameter("buscar"); // Texto a buscar
-    boolean buscando = buscar != null && !buscar.trim().isEmpty(); // true si hay texto de búsqueda
-
-    Medicamento[] filas; // Medicamentos que se mostrarán en la tabla
-    if (buscando) { // Si hay búsqueda
-        filas = SigouamStore.buscarMedicamentosPorPrefijo(application, buscar); // Resultados de la búsqueda binaria
-    } else { // Si no hay búsqueda
-        filas = SigouamStore.medicamentosOrdenados(application, orden, ascendente); // Catálogo ordenado con MergeSort
+    String orden = request.getParameter("orden");
+    if (orden == null || orden.isEmpty()) {
+        orden = "id";
     }
-    String buscarTexto = buscando ? buscar.trim().replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;") : ""; // Texto escapado para mostrarlo en HTML de forma segura
-%><%-- Fin del bloque Java --%>
+    boolean ascendente = !"desc".equals(request.getParameter("dir"));
+    String buscar = request.getParameter("buscar");
+    boolean buscando = buscar != null && !buscar.trim().isEmpty();
 
-<main class="contenedor"><%-- Contenedor principal de la vista --%>
+    Medicamento[] filas;
+    if (buscando) {
+        filas = SigouamStore.buscarMedicamentosPorPrefijo(application, buscar);
+    } else {
+        filas = SigouamStore.medicamentosOrdenados(application, orden, ascendente);
+    }
+    String buscarTexto = buscando ? SigouamStore.escHtml(buscar.trim()) : "";
+%>
 
-    <div class="titulo-seccion"><%-- Encabezado de la sección --%>
-        <div><%-- Bloque de títulos --%>
-            <small class="verde">● Servicio operativo <span style="color:#64748b; font-weight:normal;">· Catálogo de medicamentos</span></small><%-- Estado del servicio --%>
-            <h2>Administración</h2><%-- Título de la vista --%>
-        </div><%-- Fin del bloque de títulos --%>
-        <span class="pill-info">Medicamentos</span><%-- Descripción del módulo --%>
-    </div><%-- Fin del encabezado --%>
+<main class="contenedor">
+    <%-- Encabezado de la sección --%>
+    <div class="titulo-seccion">
+        <div>
+            <small class="verde">● Servicio operativo <span style="color:#64748b; font-weight:normal;">· Catálogo de medicamentos</span></small>
+            <h2>Administración</h2>
+        </div>
+        <span class="pill-info">Medicamentos</span>
+    </div>
 
-    <div class="fila-space gap" style="margin-bottom: 20px;"><%-- Fila de tarjetas de resumen --%>
-        <div class="tarjeta" style="flex: 1;"><%-- Tarjeta: medicamentos --%>
-            <div class="fila-space"><%-- Fila del título --%>
-                <small style="color: #64748b;">Medicamentos</small><%-- Etiqueta --%>
-                <span>💊</span><%-- Ícono --%>
-            </div><%-- Fin de la fila --%>
-            <h2 style="margin: 6px 0;"><%= total %></h2><%-- Total de medicamentos --%>
-        </div><%-- Fin de la tarjeta --%>
-        <div class="tarjeta" style="flex: 1;"><%-- Tarjeta: triage --%>
-            <div class="fila-space"><%-- Fila del título --%>
-                <small style="color: #64748b;">En espera (triage)</small><%-- Etiqueta --%>
-                <span>🩺</span><%-- Ícono --%>
-            </div><%-- Fin de la fila --%>
-            <h2 style="margin: 6px 0;"><%= SigouamStore.colaTriage(application).tamanio() %></h2><%-- Pacientes en la cola de triage --%>
-        </div><%-- Fin de la tarjeta --%>
-        <div class="tarjeta" style="flex: 1;"><%-- Tarjeta: recetas --%>
-            <div class="fila-space"><%-- Fila del título --%>
-                <small style="color: #64748b;">Recetas pendientes</small><%-- Etiqueta --%>
-                <span>📋</span><%-- Ícono --%>
-            </div><%-- Fin de la fila --%>
-            <h2 style="margin: 6px 0;"><%= SigouamStore.colaFarmacia(application).tamanio() %></h2><%-- Recetas en la cola de farmacia --%>
-        </div><%-- Fin de la tarjeta --%>
-        <div class="tarjeta" style="flex: 1;"><%-- Tarjeta: atendidos --%>
-            <div class="fila-space"><%-- Fila del título --%>
-                <small style="color: #64748b;">Atendidos hoy</small><%-- Etiqueta --%>
-                <span>✅</span><%-- Ícono --%>
-            </div><%-- Fin de la fila --%>
-            <h2 style="margin: 6px 0;"><%= SigouamStore.atendidosDia(application) %></h2><%-- Consultas finalizadas hoy --%>
-        </div><%-- Fin de la tarjeta --%>
-    </div><%-- Fin de la fila de tarjetas --%>
+    <%-- Tarjetas de resumen --%>
+    <div id="resumenMedicamentos" class="fila-space gap" style="margin-bottom: 20px;">
+        <div class="tarjeta" style="flex: 1;">
+            <div class="fila-space">
+                <small style="color: #64748b;">Medicamentos</small>
+            </div>
+            <h2 style="margin: 6px 0;"><%= total %></h2>
+        </div>
+        <div class="tarjeta" style="flex: 1;">
+            <div class="fila-space">
+                <small style="color: #64748b;">En espera (triage)</small>
+            </div>
+            <h2 style="margin: 6px 0;"><%= SigouamStore.colaTriage(application).tamanio() %></h2>
+        </div>
+        <div class="tarjeta" style="flex: 1;">
+            <div class="fila-space">
+                <small style="color: #64748b;">Recetas pendientes</small>
+            </div>
+            <h2 style="margin: 6px 0;"><%= SigouamStore.colaFarmacia(application).tamanio() %></h2>
+        </div>
+        <div class="tarjeta" style="flex: 1;">
+            <div class="fila-space">
+                <small style="color: #64748b;">Atendidos hoy</small>
+            </div>
+            <h2 style="margin: 6px 0;"><%= SigouamStore.atendidosDia(application) %></h2>
+        </div>
+    </div>
 
-    <div class="columnas"><%-- Contenedor de dos columnas --%>
+    <div class="columnas">
+        <%-- Columna derecha en DOM: tabla de medicamentos --%>
+        <section id="tablaMedicamentos" class="tarjeta col-der">
+            <div class="sub-tabs">
+                <button class="sub-tab activo" type="button">Medicamentos</button>
+            </div>
 
-        <section class="tarjeta col-der"><%-- Columna con la tabla de medicamentos --%>
-            <div class="sub-tabs"><%-- Barra de sub-pestañas --%>
-                <button class="sub-tab activo" type="button">Medicamentos</button><%-- Única sub-pestaña (activa) --%>
-            </div><%-- Fin de la barra --%>
+            <div class="fila-space gap" style="margin-top:15px; align-items:flex-end;">
+                <form method="get" action="index.jsp" id="formBuscarCatalogo"
+                      class="fila-space gap" style="flex:1; align-items:flex-end;">
+                    <input type="hidden" name="vista" value="admin">
+                    <div style="flex:1;">
+                        <label>Buscar por nombre</label>
+                        <input type="text" name="buscar"
+                               value="<%= buscarTexto %>"
+                               placeholder="Ej. para, atorva...">
+                    </div>
+                    <button type="submit" class="btn-azul">Buscar</button>
+                    <a id="limpiarBusqueda"
+                       href="index.jsp?vista=admin"
+                       class="btn-outline"
+                       style="text-decoration:none;padding:8px 12px;border-radius: 6px;display:<%= buscando ? "inline-block" : "none" %>;">
+                        Limpiar
+                    </a>
+                </form>
 
-            <div class="fila-space gap" style="margin-top:15px; align-items:flex-end;"><%-- Fila de búsqueda y orden --%>
-                <form method="get" action="index.jsp" class="fila-space gap" style="flex: 1; align-items:flex-end;"><%-- Formulario de búsqueda --%>
-                    <input type="hidden" name="vista" value="admin"><%-- Mantiene la vista admin --%>
-                    <div style="flex: 1;"><%-- Bloque del campo --%>
-                        <label>Buscar por nombre (búsqueda binaria)</label><%-- Etiqueta --%>
-                        <input type="text" name="buscar" value="<%= buscarTexto %>" placeholder="Ej. para, atorva..."><%-- Campo de búsqueda (conserva lo escrito) --%>
-                    </div><%-- Fin del bloque --%>
-                    <button type="submit" class="btn-azul">🔍 Buscar</button><%-- Ejecuta la búsqueda --%>
-                    <% if (buscando) { %><%-- Si hay búsqueda activa --%>
-                        <a href="index.jsp?vista=admin" class="btn-outline" style="text-decoration:none;padding:8px 12px;">Limpiar</a><%-- Quita el filtro --%>
-                    <% } %><%-- Fin del if --%>
-                </form><%-- Fin del formulario de búsqueda --%>
-                <form method="get" action="index.jsp" class="fila-space gap" style="align-items:flex-end;"><%-- Formulario de orden --%>
-                    <input type="hidden" name="vista" value="admin"><%-- Mantiene la vista admin --%>
-                    <div><%-- Bloque del campo de orden --%>
-                        <label>Ordenar por</label><%-- Etiqueta --%>
-                        <select name="orden" onchange="this.form.submit()"><%-- Al cambiar se envía el formulario --%>
-                            <option value="id" <%= "id".equals(orden) ? "selected" : "" %>>ID</option><%-- Ordenar por id --%>
-                            <option value="nombre" <%= "nombre".equals(orden) ? "selected" : "" %>>Nombre</option><%-- Ordenar por nombre --%>
-                            <option value="cantidad" <%= "cantidad".equals(orden) ? "selected" : "" %>>Cantidad</option><%-- Ordenar por cantidad --%>
-                            <option value="caducidad" <%= "caducidad".equals(orden) ? "selected" : "" %>>Caducidad</option><%-- Ordenar por caducidad --%>
-                        </select><%-- Fin de la lista --%>
-                    </div><%-- Fin del bloque --%>
-                    <div><%-- Bloque de dirección --%>
-                        <label>&nbsp;</label><%-- Etiqueta vacía para alinear --%>
-                        <select name="dir" onchange="this.form.submit()"><%-- Al cambiar se envía el formulario --%>
-                            <option value="asc" <%= ascendente ? "selected" : "" %>>Ascendente</option><%-- Orden ascendente --%>
-                            <option value="desc" <%= !ascendente ? "selected" : "" %>>Descendente</option><%-- Orden descendente --%>
-                        </select><%-- Fin de la lista --%>
-                    </div><%-- Fin del bloque --%>
-                </form><%-- Fin del formulario de orden --%>
-            </div><%-- Fin de la fila --%>
+                <form method="get" action="index.jsp" id="formOrden"
+                      class="fila-space gap" style="align-items:flex-end;">
+                    <input type="hidden" name="vista" value="admin">
+                    <div>
+                        <label>Ordenar por</label>
+                        <select name="orden">
+                            <option value="id" <%= "id".equals(orden) ? "selected" : "" %>>ID</option>
+                            <option value="nombre" <%= "nombre".equals(orden) ? "selected" : "" %>>Nombre</option>
+                            <option value="cantidad" <%= "cantidad".equals(orden) ? "selected" : "" %>>Cantidad</option>
+                            <option value="caducidad" <%= "caducidad".equals(orden) ? "selected" : "" %>>Caducidad</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>&nbsp;</label>
+                        <select name="dir">
+                            <option value="asc" <%= ascendente ? "selected" : "" %>>Ascendente</option>
+                            <option value="desc" <%= !ascendente ? "selected" : "" %>>Descendente</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
 
-            <% if (buscando) { %><%-- Si hay búsqueda activa --%>
-                <div class="dato-box" style="margin-top:10px; font-size: 12px;"><%-- Caja de resultados --%>
-                    <%= filas.length %> resultado(s) para "<strong><%= buscarTexto %></strong>" · catálogo ordenado por nombre con Merge Sort y buscado con búsqueda binaria<%-- Resumen de la búsqueda --%>
-                </div><%-- Fin de la caja --%>
-            <% } %><%-- Fin del if --%>
+            <% if (buscando) { %>
+                <div class="dato-box" style="margin-top:10px; font-size: 12px;">
+                    <%= filas.length %> resultado(s) para "<strong><%= buscarTexto %></strong>" · catálogo ordenado por nombre con Merge Sort y buscado con búsqueda binaria
+                </div>
+            <% } %>
 
-            <div class="fila-tabla encabezado-tabla" style="margin-top:15px;"><%-- Encabezados de la tabla --%>
-                <span style="width: 8%;">ID</span><%-- Columna id --%>
-                <span style="width: 28%;">NOMBRE</span><%-- Columna nombre --%>
-                <span style="width: 18%;">CATEGORÍA</span><%-- Columna categoría --%>
-                <span style="width: 14%; text-align:center;">CANTIDAD</span><%-- Columna cantidad --%>
-                <span style="width: 16%;">CADUCIDAD</span><%-- Columna caducidad --%>
-                <span style="width: 16%; text-align: right;">ACCIONES</span><%-- Columna de botones --%>
-            </div><%-- Fin de encabezados --%>
+            <div class="fila-tabla encabezado-tabla" style="margin-top:15px;">
+                <span style="width: 8%;">ID</span>
+                <span style="width: 28%;">NOMBRE</span>
+                <span style="width: 18%;">CATEGORÍA</span>
+                <span style="width: 14%; text-align:center;">CANTIDAD</span>
+                <span style="width: 16%;">CADUCIDAD</span>
+                <span style="width: 16%; text-align: right;">ACCIONES</span>
+            </div>
 
-            <div class="lista-pacientes"><%-- Lista de medicamentos --%>
-                <% if (total == 0) { %><%-- Si el catálogo está vacío --%>
-                    <div class="dato-box">No hay medicamentos. Agrega el primero.</div><%-- Mensaje de catálogo vacío --%>
-                <% } else if (filas.length == 0) { %><%-- Si la búsqueda no encontró nada --%>
-                    <div class="dato-box">Ningún medicamento empieza con ese texto.</div><%-- Mensaje sin resultados --%>
-                <% } %><%-- Fin del if --%>
-                <% for (int i = 0; i < filas.length; i++) { // Recorre cada medicamento a mostrar
-                    Medicamento m = filas[i]; // Medicamento actual
-                %><%-- Fin del bloque Java --%>
-                <div class="paciente fila-tabla <%= m.esExistenciaBaja() ? "fila-alerta" : "" %>"><%-- Fila; amarilla si hay poca existencia --%>
-                    <span style="width: 8%; color:#64748b;">#<%= m.getId() %></span><%-- Id --%>
-                    <strong style="width: 28%;"><%= m.getNombre() %></strong><%-- Nombre --%>
-                    <span style="width: 18%;"><%= m.getCategoria() %></span><%-- Categoría --%>
-                    <span style="width: 14%; text-align:center;"><%-- Celda de cantidad --%>
-                        <strong><%= m.getCantidad() %></strong><%-- Cantidad --%>
-                        <% if (m.esExistenciaBaja()) { %><span class="tag media">BAJA</span><% } %><%-- Etiqueta que explica por qué la fila está en amarillo --%>
-                    </span><%-- Fin de la celda de cantidad --%>
-                    <span style="width: 16%;"><%= m.getCaducidad() %></span><%-- Caducidad --%>
-                    <div style="width: 16%; text-align: right;"><%-- Celda de acciones --%>
-                        <a class="btn-mini" href="index.jsp?vista=admin&edit=<%= m.getId() %>">✏️</a><%-- Botón editar (recarga con ?edit=id) --%>
-                        <form method="post" action="medicamento" style="display:inline;"><%-- Formulario para eliminar --%>
-                            <input type="hidden" name="accion" value="eliminar"><%-- Acción: eliminar --%>
-                            <input type="hidden" name="id" value="<%= m.getId() %>"><%-- Id del medicamento --%>
-                            <button type="submit" class="btn-mini rojo" onclick="return confirm('¿Eliminar medicamento?');">🗑</button><%-- Botón eliminar con confirmación --%>
-                        </form><%-- Fin del formulario --%>
-                    </div><%-- Fin de la celda --%>
-                </div><%-- Fin de la fila --%>
-                <% } %><%-- Fin del for --%>
-            </div><%-- Fin de la lista --%>
+            <div class="lista-pacientes" id="resultadosCatalogo">
+                <% if (total == 0) { %>
+                    <div class="dato-box">No hay medicamentos. Agrega el primero.</div>
+                <% } else if (filas.length == 0) { %>
+                    <div class="dato-box">Ningún medicamento empieza con ese texto.</div>
+                <% } %>
+                <%
+                    for (int i = 0; i < filas.length; i++) {
+                        Medicamento m = filas[i];
+                %>
+                    <div class="paciente fila-tabla <%= m.esExistenciaBaja() ? "fila-alerta" : "" %>">
+                        <span style="width: 8%; color:#64748b;">#<%= m.getId() %></span>
+                        <strong style="width: 28%;"><%= SigouamStore.escHtml(m.getNombre()) %></strong>
+                        <span style="width: 18%;"><%= SigouamStore.escHtml(m.getCategoria()) %></span>
+                        <span style="width: 14%; text-align:center;">
+                            <strong><%= m.getCantidad() %></strong>
+                            <% if (m.esExistenciaBaja()) { %>
+                                <span class="tag media">BAJA</span>
+                            <% } %>
+                        </span>
+                        <span style="width: 16%;"><%= SigouamStore.escHtml(m.getCaducidad()) %></span>
+                        <div style="width: 16%; text-align: right;">
+                            <a class="btn-mini link-editar-medicamento" href="index.jsp?vista=admin&edit=<%= m.getId() %>">✏️</a>
+                            <form method="post" action="medicamento"
+                                  class="formEliminarMedicamento"
+                                  style="display:inline;">
+                                <input type="hidden" name="accion" value="eliminar">
+                                <input type="hidden" name="id" value="<%= m.getId() %>">
+                                <button type="submit" class="btn-mini rojo">🗑</button>
+                            </form>
+                        </div>
+                    </div>
+                <% } %>
+            </div>
 
-            <div class="fila-space" style="margin-top: 15px;"><%-- Fila inferior --%>
-                <a href="index.jsp?vista=farmacia&inv=1" class="btn-outline" style="text-decoration:none;padding:8px 12px;">Ver en Farmacia</a><%-- Enlace al inventario de farmacia --%>
-            </div><%-- Fin de la fila inferior --%>
-        </section><%-- Fin de la columna de la tabla --%>
+            <div class="fila-space" style="margin-top: 15px;">
+                <a href="index.jsp?vista=farmacia&inv=1" class="btn-outline" style="border-radius: 6px;text-decoration:none;padding:8px 12px;">Ver en Farmacia</a>
+            </div>
+        </section>
 
-        <section class="tarjeta col-izq"><%-- Columna del formulario --%>
-            <h3><%= editando != null ? "Editar medicamento #" + editando.getId() : "Nuevo medicamento" %></h3><%-- Título según modo editar/crear --%>
-            <small>Registro del catálogo para farmacia</small><%-- Descripción --%>
+        <%-- Columna del formulario de medicamentos --%>
+        <section class="tarjeta col-izq">
+            <h3 id="tituloFormulario">
+                <%= editando != null ? "Editar medicamento #" + editando.getId() : "Nuevo medicamento" %>
+            </h3>
+            <small>Registro del catálogo para farmacia</small>
 
-            <form method="post" action="medicamento"><%-- Formulario que envía a MedicamentoServlet --%>
-                <input type="hidden" name="accion" value="<%= editando != null ? "actualizar" : "crear" %>"><%-- Acción según el modo --%>
-                <% if (editando != null) { %><%-- Si se está editando --%>
-                    <input type="hidden" name="id" value="<%= editando.getId() %>"><%-- Envía el id del medicamento --%>
-                <% } %><%-- Fin del if --%>
+            <form method="post" action="medicamento" id="formMedicamento">
+                <input type="hidden" name="accion" value="<%= editando != null ? "actualizar" : "crear" %>">
+                <% if (editando != null) { %>
+                    <input type="hidden" name="id" value="<%= editando.getId() %>">
+                <% } %>
 
-                <label><strong>Nombre</strong></label><%-- Etiqueta del nombre --%>
-                <input type="text" name="nombre" required<%-- Campo obligatorio de nombre --%>
-                       value="<%= editando != null ? editando.getNombre() : "" %>"<%-- Precarga el nombre al editar --%>
-                       placeholder="Nombre del medicamento"><%-- Texto de ayuda --%>
+                <label><strong>Nombre</strong></label>
+                <input type="text" name="nombre" required
+                       value="<%= editando != null ? SigouamStore.escHtml(editando.getNombre()) : "" %>"
+                       placeholder="Nombre del medicamento">
 
-                <div class="fila-space gap"><%-- Fila con cantidad y categoría --%>
-                    <div style="flex: 1;"><%-- Columna de cantidad --%>
-                        <label>Cantidad</label><%-- Etiqueta --%>
-                        <input type="number" name="cantidad" min="0" required<%-- Campo numérico obligatorio --%>
-                               value="<%= editando != null ? editando.getCantidad() : "0" %>"><%-- Precarga la cantidad (0 por defecto) --%>
-                    </div><%-- Fin de la columna --%>
-                    <div style="flex: 1;"><%-- Columna de categoría --%>
-                        <label>Categoría</label><%-- Etiqueta --%>
-                        <input type="text" name="categoria"<%-- Campo de categoría --%>
-                               value="<%= editando != null ? editando.getCategoria() : "" %>"<%-- Precarga la categoría al editar --%>
-                               placeholder="Analgésico, etc."><%-- Texto de ayuda --%>
-                    </div><%-- Fin de la columna --%>
-                </div><%-- Fin de la fila --%>
+                <div class="fila-space gap">
+                    <div style="flex: 1;">
+                        <label>Cantidad</label>
+                        <input type="number" name="cantidad" min="0" required
+                               value="<%= editando != null ? editando.getCantidad() : "0" %>">
+                    </div>
+                    <div style="flex: 1;">
+                        <label>Categoría</label>
+                        <input type="text" name="categoria"
+                               value="<%= editando != null ? SigouamStore.escHtml(editando.getCategoria()) : "" %>"
+                               placeholder="Analgésico, etc.">
+                    </div>
+                </div>
 
-                <label>Caducidad</label><%-- Etiqueta de caducidad --%>
-                <input type="text" name="caducidad"<%-- Campo de caducidad --%>
-                       value="<%= editando != null ? editando.getCaducidad() : "" %>"<%-- Precarga la caducidad al editar --%>
-                       placeholder="AAAA-MM-DD"><%-- Formato esperado --%>
+                <label>Caducidad</label>
+                <input type="text" name="caducidad"
+                       value="<%= editando != null ? SigouamStore.escHtml(editando.getCaducidad()) : "" %>"
+                       placeholder="AAAA-MM-DD">
 
-                <div class="dato-box" style="margin: 12px 0; font-size: 11px; color: #475569;"><%-- Nota informativa --%>
-                    Existencia ≤ 50 se marca como baja en Farmacia.<%-- Regla de existencia baja --%>
-                </div><%-- Fin de la nota --%>
+                <div class="dato-box" style="margin: 12px 0; font-size: 11px; color: #475569;">
+                    Existencia ≤ 50 se marca como baja en Farmacia.
+                </div>
 
-                <div class="fila-botones"><%-- Fila de botones --%>
-                    <% if (editando != null) { %><%-- Si se está editando --%>
-                        <a href="index.jsp?vista=admin" class="btn-outline" style="text-decoration:none;padding:10px 14px;">Cancelar</a><%-- Cancela la edición --%>
-                    <% } %><%-- Fin del if --%>
-                    <button type="submit" class="btn-azul">💾 <%= editando != null ? "Guardar cambios" : "Guardar medicamento" %></button><%-- Guarda (texto según el modo) --%>
-                </div><%-- Fin de la fila de botones --%>
-            </form><%-- Fin del formulario --%>
-        </section><%-- Fin de la columna del formulario --%>
-    </div><%-- Fin de las columnas --%>
-</main><%-- Fin del contenedor principal --%>
+                <div class="fila-botones">
+                    <% if (editando != null) { %>
+                        <a id="cancelarEdicion" href="index.jsp?vista=admin" class="btn-outline" style="text-decoration:none;padding:10px 14px;">Cancelar</a>
+                    <% } %>
+                    <button type="submit" id="botonGuardar" class="btn-azul">
+                        <%= editando != null ? "Guardar cambios" : "Guardar medicamento" %>
+                    </button>
+                </div>
+            </form>
+
+            <%
+                String errorMedicamento = (String) session.getAttribute("errorMedicamento");
+                session.removeAttribute("errorMedicamento");
+            %>
+
+            <% if (errorMedicamento != null) { %>
+                <div class="mensaje-error fila-botones">
+                    <%= SigouamStore.escHtml(errorMedicamento) %>
+                </div>
+            <% } %>
+
+            <div id="mensajeMedicamento" style="display: none; margin-top: 20px"></div>
+        </section>
+    </div>
+</main>

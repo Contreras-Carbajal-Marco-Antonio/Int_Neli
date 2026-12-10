@@ -117,6 +117,28 @@ public class Consulta { // Representa una consulta médica de un paciente
         return "Consulta #" + id + " · " + nombre + " · " + getHoraFinTexto(); // Ej. "Consulta #3 · Juan · 10:30"
     }
 
+    /** Devuelve los diagnósticos registrados en las acciones clínicas (o la impresión previa si existiera). */
+    public String getDiagnosticoResumen() {
+        if (acciones != null) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < acciones.tamanio(); i++) {
+                AccionClinica a = acciones.obtener(i);
+                if (a != null && "diagnostico".equalsIgnoreCase(a.getTipo())
+                        && a.getDescripcion() != null && !a.getDescripcion().trim().isEmpty()) {
+                    if (sb.length() > 0) sb.append(" · ");
+                    sb.append(a.getDescripcion().trim());
+                }
+            }
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        }
+        if (impresionDiagnostica != null && !impresionDiagnostica.trim().isEmpty()) {
+            return impresionDiagnostica.trim();
+        }
+        return "Sin diagnóstico";
+    }
+
     @Override // Sobrescribe el método de Object
     public String toString() { // Representación en texto
         return getResumen(); // Usa el resumen como texto

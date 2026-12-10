@@ -1,6 +1,10 @@
 package mx.edu.utez.int_nelida; // Paquete principal de la aplicación
 
 import jakarta.servlet.ServletContext; // Contexto global compartido por toda la aplicación web
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.PrintWriter;
 import mx.edu.utez.int_nelida.Adicionales.*; // Importa modelos y estructuras propias
 
 /**
@@ -21,10 +25,14 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
     public static final String SEQ_CONSULTA = "seqConsulta"; // Llave del contador de ids de consultas
     public static final String SEQ_RECETA = "seqReceta"; // Llave del contador de folios de recetas
     public static final String ATENDIDOS_DIA = "atendidosDia"; // Llave del total de pacientes atendidos hoy
+    public static final String LOCK_SISTEMA = "sigouamLock"; // Candado de sincronización para operaciones críticas
 
     private SigouamStore() {} // Constructor privado: solo métodos estáticos
 
-    public static void inicializar(ServletContext ctx) { // Crea las estructuras si todavía no existen
+    public static synchronized void inicializar(ServletContext ctx) { // Crea las estructuras si todavía no existen
+        if (ctx.getAttribute(LOCK_SISTEMA) == null) {
+            ctx.setAttribute(LOCK_SISTEMA, new Object());
+        }
         if (ctx.getAttribute(COLA_TRIAGE) == null) { // Si no existe la cola de triage
             ctx.setAttribute(COLA_TRIAGE, new ColaPrioridad()); // La crea vacía
         }
@@ -167,5 +175,91 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
     public static int indiceMedicamento(ServletContext ctx, int id) { // Obtiene la posición de un medicamento por id
         Medicamento[] porId = medicamentos(ctx).aArreglo(new Medicamento[0]); // Copia la lista (ya ordenada por id)
         return BusquedaBinaria.buscar(porId, BusquedaBinaria.medicamentoConId(id)); // Búsqueda binaria del id
+    }
+
+    /** Devuelve un arreglo con los medicamentos que tienen existencias mayores a cero. */
+    public static Medicamento[] medicamentosDisponibles(ServletContext ctx) {
+        Lista<Medicamento> todos = medicamentos(ctx);
+        int count = 0;
+        for (int i = 0; i < todos.tamanio(); i++) {
+            if (todos.obtener(i).getCantidad() > 0) {
+                count++;
+            }
+        }
+        Medicamento[] disponibles = new Medicamento[count];
+        int idx = 0;
+        for (int i = 0; i < todos.tamanio(); i++) {
+            Medicamento m = todos.obtener(i);
+            if (m.getCantidad() > 0) {
+                disponibles[idx++] = m;
+            }
+        }
+        return disponibles;
+    }
+
+    /** Escapa caracteres especiales para imprimir texto de forma segura en HTML y atributos. */
+    public static String escHtml(String texto) {
+        if (texto == null) return "";
+        StringBuilder sb = new StringBuilder(texto.length());
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Escapa un texto para incrustarlo dentro de una cadena JSON. */
+    public static String escJson(String texto) {
+        if (texto == null) return "";
+        StringBuilder sb = new StringBuilder(texto.length());
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '"': sb.append("\\\""); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Devuelve el objeto de bloqueo compartido del contexto para serializar operaciones concurrentes. */
+    public static Object obtenerLock(ServletContext ctx) {
+        Object lock = ctx.getAttribute(LOCK_SISTEMA);
+        if (lock == null) {
+            inicializar(ctx);
+            lock = ctx.getAttribute(LOCK_SISTEMA);
+        }
+        return lock;
+    }
+
+    /** Indica si la petición HTTP proviene de una llamada AJAX/Fetch. */
+    public static boolean esAjax(HttpServletRequest request) {
+        return "XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
+    }
+
+    /** Envía una respuesta JSON estándar {exito, mensaje} con el código HTTP apropiado. */
+    public static void responderJson(HttpServletResponse response, boolean exito, String mensaje) throws IOException {
+        responderJson(response, exito ? HttpServletResponse.SC_OK : HttpServletResponse.SC_BAD_REQUEST, exito, mensaje);
+    }
+
+    /** Envía una respuesta JSON estándar {exito, mensaje} con código HTTP explícito. */
+    public static void responderJson(HttpServletResponse response, int status, boolean exito, String mensaje) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setStatus(status);
+        PrintWriter out = response.getWriter();
+        out.print("{\"exito\":" + exito + ",\"mensaje\":\"" + escJson(mensaje) + "\"}");
+        out.flush();
     }
 }

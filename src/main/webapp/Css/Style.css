@@ -209,6 +209,7 @@ button { /* Botones en general */
 .fila-botones { /* Fila de botones */
     display: flex; /* Botones lado a lado */
     gap: 10px; /* Espacio entre botones */
+    margin-top: 20px; /* Separa los botones del formulario */
 }
 .fila-botones button { flex: 1; } /* Cada botón ocupa la misma proporción */
 
@@ -405,4 +406,24 @@ select, textarea { /* Listas desplegables y áreas de texto */
 .btn-mini.rojo { /* Variante roja (eliminar) */
     background: #fef2f2; /* Fondo rojo muy claro */
     border-color: #fecaca; /* Borde rojo claro */
+}
+
+.mensaje-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 15px;
+}
+
+.mensaje-exito {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 15px;
 }
