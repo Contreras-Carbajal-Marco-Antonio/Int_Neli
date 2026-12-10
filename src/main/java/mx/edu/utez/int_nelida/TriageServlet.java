@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServlet; // Clase base de los servlets HTTP
 import jakarta.servlet.http.HttpServletRequest; // Petición que llega del navegador
 import jakarta.servlet.http.HttpServletResponse; // Respuesta que se envía al navegador
 import mx.edu.utez.int_nelida.Adicionales.ColaPrioridad; // Estructura cola con prioridad
-import mx.edu.utez.int_nelida.Adicionales.Consulta; // Modelo de consulta
 import mx.edu.utez.int_nelida.Adicionales.Paciente; // Modelo de paciente
 
 import java.io.IOException; // Excepción de entrada/salida
@@ -48,7 +47,8 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
                     mensajeExito = "Paciente eliminado de la cola."; // Mensaje de éxito
                     break; // Sale del switch
                 case "llamar": // Llamar al siguiente paciente
-                    ResultadoLlamado res = llamar(request); // Llama al siguiente paciente
+                    SigouamStore.ResultadoLlamado res = SigouamStore.llamarSiguientePaciente( // Llama al siguiente paciente
+                            getServletContext(), request.getParameter("consultorio"));
                     error = res.error; // Guarda el error (si hubo)
                     if (res.esConflicto) { // Si ya había un paciente en consulta
                         errorStatus = HttpServletResponse.SC_CONFLICT; // Usa el código 409 (conflicto)
@@ -142,36 +142,6 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         return eliminado ? null : "El paciente ya no se encuentra en la cola."; // Error si ya no estaba
     }
 
-    private ResultadoLlamado llamar(HttpServletRequest request) { // Pasa al paciente más urgente a consultorio
-        Paciente actualEnAtencion = SigouamStore.pacienteEnAtencion(getServletContext()); // Paciente que está en consulta
-        if (actualEnAtencion != null) { // Si ya hay uno
-            return ResultadoLlamado.conflicto( // Devuelve conflicto
-                    "Ya hay un paciente en atención en el consultorio médico. Debes finalizar su atención antes de llamar al siguiente paciente." // Mensaje para finalizar primero la consulta
-            );
-        }
-
-        ColaPrioridad cola = SigouamStore.colaTriage(getServletContext()); // Cola de triage
-        if (cola.estaVacia()) { // Si está vacía
-            return ResultadoLlamado.error("No hay pacientes en espera en la cola de triage."); // Devuelve error
-        }
-
-        String consultorio = trim(request.getParameter("consultorio")); // Consultorio al que se llama
-        if (consultorio.isEmpty()) consultorio = "Consultorio 02"; // Si no viene usa el Consultorio 02
-
-        Paciente siguiente = cola.atender(); // Saca al paciente de mayor prioridad
-        siguiente.setConsultorio(consultorio); // Le asigna el consultorio
-        SigouamStore.setPacienteEnAtencion(getServletContext(), siguiente); // Lo marca como paciente en atención
-
-        Consulta borrador = new Consulta( // Crea la consulta en borrador
-                SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_CONSULTA), // con un id nuevo
-                siguiente); // para este paciente
-        SigouamStore.setConsultaBorrador(getServletContext(), borrador); // La guarda como consulta en curso
-        SigouamStore.deshacer(getServletContext()).vaciar(); // Vacía la pila de indicaciones de la consulta anterior
-        return ResultadoLlamado.ok( // Devuelve éxito
-                "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ") llamado a " + consultorio + "." // Mensaje con el paciente y el consultorio
-        );
-    }
-
     public static String validarNombre(String nombre) { // Valida el nombre del paciente
         String valor = trim(nombre); // Quita espacios
         if (valor.isEmpty()) { // Si está vacío
@@ -214,30 +184,6 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
             return Integer.parseInt(v); // Devuelve el número
         } catch (Exception e) { // Si no es número
             return def; // Devuelve el valor por defecto
-        }
-    }
-
-    private static final class ResultadoLlamado { // Resultado de llamar paciente
-        final String error; // Error (null si salió bien)
-        final String mensaje; // Mensaje de éxito
-        final boolean esConflicto; // true si ya había un paciente en consulta
-
-        private ResultadoLlamado(String error, String mensaje, boolean esConflicto) { // Constructor privado
-            this.error = error; // Guarda el error
-            this.mensaje = mensaje; // Guarda el mensaje
-            this.esConflicto = esConflicto; // Guarda si es conflicto
-        }
-
-        static ResultadoLlamado ok(String mensaje) { // Crea un resultado exitoso
-            return new ResultadoLlamado(null, mensaje, false); // Sin error y con mensaje
-        }
-
-        static ResultadoLlamado error(String error) { // Crea un resultado con error
-            return new ResultadoLlamado(error, null, false); // Con error y sin mensaje
-        }
-
-        static ResultadoLlamado conflicto(String error) { // Crea un resultado de conflicto
-            return new ResultadoLlamado(error, null, true); // Con error y marcado como conflicto
         }
     }
 }

@@ -262,4 +262,63 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
         out.print("{\"exito\":" + exito + ",\"mensaje\":\"" + escJson(mensaje) + "\"}"); // Escribe {"exito":..., "mensaje":"..."}
         out.flush(); // Envía la respuesta
     }
+
+    /** Resultado de intentar llamar al siguiente paciente de triage a consulta. */
+    public static final class ResultadoLlamado { // Resultado de llamar paciente
+        public final String error; // Error (null si salió bien)
+        public final String mensaje; // Mensaje de éxito
+        public final boolean esConflicto; // true si ya había un paciente en consulta
+
+        private ResultadoLlamado(String error, String mensaje, boolean esConflicto) { // Constructor privado
+            this.error = error; // Guarda el error
+            this.mensaje = mensaje; // Guarda el mensaje
+            this.esConflicto = esConflicto; // Guarda si es conflicto
+        }
+
+        public static ResultadoLlamado ok(String mensaje) { // Crea un resultado exitoso
+            return new ResultadoLlamado(null, mensaje, false); // Sin error y con mensaje
+        }
+
+        public static ResultadoLlamado error(String error) { // Crea un resultado con error
+            return new ResultadoLlamado(error, null, false); // Con error y sin mensaje
+        }
+
+        public static ResultadoLlamado conflicto(String error) { // Crea un resultado de conflicto
+            return new ResultadoLlamado(error, null, true); // Con error y marcado como conflicto
+        }
+    }
+
+    /**
+     * Pasa al siguiente paciente de la cola de triage a consulta médica.
+     * Debe llamarse dentro de un bloque sincronizado con {@link #obtenerLock(ServletContext)}.
+     */
+    public static ResultadoLlamado llamarSiguientePaciente(ServletContext ctx, String consultorioSolicitado) { // Pasa al paciente más urgente a consultorio
+        Paciente actualEnAtencion = pacienteEnAtencion(ctx); // Paciente que está en consulta
+        if (actualEnAtencion != null) { // Si ya hay uno en revisión
+            return ResultadoLlamado.conflicto( // Devuelve conflicto
+                    "Ya hay un paciente en revisión en el consultorio médico. Debes terminar su consulta antes de llamar a otro paciente." // Mensaje para finalizar primero la consulta
+            );
+        }
+
+        ColaPrioridad cola = colaTriage(ctx); // Cola de triage
+        if (cola.estaVacia()) { // Si está vacía
+            return ResultadoLlamado.error("No hay pacientes en espera en la cola de triage."); // Devuelve error
+        }
+
+        String consultorio = consultorioSolicitado == null ? "" : consultorioSolicitado.trim(); // Consultorio al que se llama
+        if (consultorio.isEmpty()) consultorio = "Consultorio 02"; // Si no viene usa el Consultorio 02
+
+        Paciente siguiente = cola.atender(); // Saca al paciente de mayor prioridad
+        siguiente.setConsultorio(consultorio); // Le asigna el consultorio
+        setPacienteEnAtencion(ctx, siguiente); // Lo marca como paciente en atención
+
+        Consulta borrador = new Consulta( // Crea la consulta en borrador
+                nextId(ctx, SEQ_CONSULTA), // con un id nuevo
+                siguiente); // para este paciente
+        setConsultaBorrador(ctx, borrador); // La guarda como consulta en curso
+        deshacer(ctx).vaciar(); // Vacía la pila de indicaciones de la consulta anterior
+        return ResultadoLlamado.ok( // Devuelve éxito
+                "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ")" // Mensaje con el paciente y el consultorio
+        );
+    }
 }
