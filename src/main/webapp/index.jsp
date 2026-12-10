@@ -82,20 +82,6 @@
     <% } %><%-- Fin del if --%>
 </div><%-- Fin del contenedor --%>
 
-<%-- Pie con estado de farmacia --%>
-<footer class="footer-farmacia" id="footerFarmacia"><%-- Pie de página con el estado de farmacia --%>
-    <div><%-- Bloque de texto --%>
-        <strong>Estado de farmacia</strong><br><%-- Título del pie --%>
-        <small id="footerPendientes"><%= recetasPendientes %> recetas pendientes de despacho</small><%-- Recetas pendientes de despacho --%>
-    </div><%-- Fin del bloque de texto --%>
-    <div><%-- Bloque de acciones --%>
-        <span class="tag baja">● FARMACIA OPERATIVA</span><%-- Etiqueta de farmacia operativa --%>
-        <% if (Permisos.puedeVerVista(rol, "farmacia")) { %><%-- Si el rol puede ver farmacia --%>
-        <a href="index.jsp?vista=farmacia" class="btn-outline" style="text-decoration:none; padding:8px 14px;">Ver módulo de farmacia →</a><%-- Enlace al módulo de farmacia --%>
-        <% } %><%-- Fin del if --%>
-    </div><%-- Fin del bloque de acciones --%>
-</footer><%-- Fin del pie de página --%>
-
 <script src="js/sigouam.js"></script><%-- JavaScript del sistema --%>
 </body><%-- Fin del cuerpo --%>
 </html><%-- Fin del documento --%>
