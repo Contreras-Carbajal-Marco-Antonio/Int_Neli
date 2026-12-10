@@ -4,7 +4,7 @@ package mx.edu.utez.int_nelida.auth; // Paquete de las clases de inicio de sesi�
  * Qué puede ver y usar cada rol.
  *
  *   recepcionista -> Triage
- *   doctor        -> Triage (para llamar al siguiente paciente), Consultorio e Historial
+ *   doctor        -> Atender (lista de espera para llamar paciente), Consultorio e Historial
  *   farmacia      -> Farmacia y Administración (inventario de medicamentos)
  */
 public final class Permisos { // Clase que decide qué puede ver cada rol
@@ -23,7 +23,8 @@ public final class Permisos { // Clase que decide qué puede ver cada rol
         if (rol == null || vista == null) return false; // Sin rol o sin vista no hay permiso
         switch (vista) { // Evalúa la vista solicitada
             case "triage": // Vista de triage
-                return RECEPCIONISTA.equals(rol) || DOCTOR.equals(rol); // La pueden ver recepcionista y doctor
+                return RECEPCIONISTA.equals(rol); // Solo la ve recepcionista
+            case "atender": // Vista de atención médica (lista de espera para el doctor)
             case "consultorio": // Vista del consultorio
             case "historial": // Vista del historial
                 return DOCTOR.equals(rol); // Solo las ve el doctor
@@ -53,6 +54,9 @@ public final class Permisos { // Clase que decide qué puede ver cada rol
             case "/triage": // Servlet de triage
             case "/Triage.jsp": // JSP de triage
                 return "triage"; // Pertenecen a la vista triage
+            case "/atender": // Servlet de atender (doctor)
+            case "/doctorAtender.jsp": // JSP de atender (doctor)
+                return "atender"; // Pertenecen a la vista atender
             case "/consultorio": // Servlet del consultorio
             case "/Consultorio_Medico.jsp": // JSP del consultorio
                 return "consultorio"; // Pertenecen a la vista consultorio

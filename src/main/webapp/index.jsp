@@ -44,6 +44,9 @@
         <% if (Permisos.puedeVerVista(rol, "triage")) { %><%-- Si el rol puede ver triage --%>
         <a href="index.jsp?vista=triage" class="<%= "triage".equals(vista) ? "activo" : "" %>">Triage</a><%-- Pestaña de triage (resaltada si está activa) --%>
         <% } %><%-- Fin del if --%>
+        <% if (Permisos.puedeVerVista(rol, "atender")) { %><%-- Si el rol puede ver atender --%>
+        <a href="index.jsp?vista=atender" class="<%= "atender".equals(vista) ? "activo" : "" %>">Atender</a><%-- Pestaña de atender pacientes (para el doctor) --%>
+        <% } %><%-- Fin del if --%>
         <% if (Permisos.puedeVerVista(rol, "consultorio")) { %><%-- Si el rol puede ver el consultorio --%>
         <a href="index.jsp?vista=consultorio" class="<%= "consultorio".equals(vista) ? "activo" : "" %>">Consultorio Médico</a><%-- Pestaña del consultorio --%>
         <% } %><%-- Fin del if --%>
@@ -66,6 +69,8 @@
 <div id="vistaContenido"><%-- Contenedor que cambia según la vista --%>
     <% if ("triage".equals(vista)) { %><%-- Si la vista es triage --%>
         <jsp:include page="Triage.jsp" /><%-- Incluye la página de triage --%>
+    <% } else if ("atender".equals(vista)) { %><%-- Si la vista es atender --%>
+        <jsp:include page="doctorAtender.jsp" /><%-- Incluye la página para llamar pacientes del doctor --%>
     <% } else if ("farmacia".equals(vista)) { %><%-- Si la vista es farmacia --%>
         <jsp:include page="Farmacia.jsp" /><%-- Incluye la página de farmacia --%>
     <% } else if ("admin".equals(vista)) { %><%-- Si la vista es administración --%>

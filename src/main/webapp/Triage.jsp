@@ -183,9 +183,6 @@
                         <option>Consultorio 03</option><%-- Consultorio 03 --%>
                     </select><%-- Fin de la lista --%>
                 </div><%-- Fin de la columna --%>
-                <button type="submit" id="btnLlamarSiguiente" class="btn-azul" style="padding: 10px 20px;" <%= total == 0 ? "disabled" : "" %>><%-- Botón (deshabilitado si no hay pacientes) --%>
-                    Llamar siguiente paciente<%-- Texto del botón --%>
-                </button><%-- Fin del botón --%>
             </form><%-- Fin del formulario --%>
 
             <div id="mensajeLlamarTriage" class="<%= errorLlamarTriage != null ? "mensaje-error" : "" %>" style="display:<%= errorLlamarTriage != null ? "block" : "none" %>; margin-top:12px; margin-bottom:0;"><%-- Mensaje de error al llamar (visible solo si hay error) --%>

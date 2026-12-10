@@ -487,8 +487,8 @@
         });
     }
 
-    async function manejarSubmitLlamarTriage(form, submitter) { // Llama al siguiente paciente
-        const msgEl = document.getElementById("mensajeLlamarTriage"); // Mensaje de llamar paciente
+    async function manejarSubmitLlamarSiguiente(form, submitter, vistaDestino, mensajeId) { // Llama al siguiente paciente en triage o atender
+        const msgEl = document.getElementById(mensajeId); // Mensaje de llamar paciente
         ocultarMensaje(msgEl); // Oculta el mensaje anterior
 
         await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
@@ -499,8 +499,8 @@
                     mostrarMensaje(msgEl, false, data.mensaje); // Muestra su mensaje
                     return; // Termina
                 }
-                await cargarVista("index.jsp?vista=triage", false); // Recarga la vista de triage
-                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), true, data.mensaje); // Muestra el mensaje de éxito
+                await cargarVista("index.jsp?vista=" + vistaDestino, false); // Recarga la vista correspondiente
+                mostrarMensaje(document.getElementById(mensajeId), true, data.mensaje); // Muestra el mensaje de éxito
             } catch (e) { // Si falló la conexión
                 mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
@@ -787,9 +787,15 @@
             return; // Termina
         }
 
-        if (form.matches("#formLlamarSiguiente")) { // Si es llamar paciente
+        if (form.matches("#formLlamarSiguiente")) { // Si es llamar paciente desde triage
             event.preventDefault(); // Evita que recargue la página
-            await manejarSubmitLlamarTriage(form, event.submitter); // Lo maneja por AJAX
+            await manejarSubmitLlamarSiguiente(form, event.submitter, "triage", "mensajeLlamarTriage"); // Lo maneja por AJAX
+            return; // Termina
+        }
+
+        if (form.matches("#formLlamarAtender")) { // Si es llamar paciente desde atender (doctor)
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitLlamarSiguiente(form, event.submitter, "atender", "mensajeAtender"); // Lo maneja por AJAX
             return; // Termina
         }
 

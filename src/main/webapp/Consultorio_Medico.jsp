@@ -54,9 +54,9 @@
             </div><%-- Fin de la lista --%>
 
             <hr><%-- Línea separadora --%>
-            <small>Para llamar al siguiente paciente usa Triage → “Llamar siguiente”.</small><%-- Indicación para llamar pacientes --%>
+            <small>Para llamar al siguiente paciente usa Atender → “Llamar siguiente paciente”.</small><%-- Indicación para llamar pacientes --%>
             <div class="fila-botones" style="margin-top:10px;"><%-- Fila de botones --%>
-                <a href="index.jsp?vista=triage" class="btn-azul" style="text-decoration:none;padding:10px 14px;">Ir a Triage</a><%-- Enlace a triage --%>
+                <a href="index.jsp?vista=atender" class="btn-azul" style="text-decoration:none;padding:10px 14px;">Ir a Atender</a><%-- Enlace a atender --%>
             </div><%-- Fin de la fila --%>
         </section><%-- Fin de la columna izquierda --%>
 
@@ -66,10 +66,10 @@
                 <h3>Paciente en atención</h3><%-- Título de la tarjeta --%>
                 <div id="mensajeConsultorio" style="display:none; margin-top:12px; margin-bottom:0;"></div><%-- Espacio para mensajes del JavaScript --%>
                 <div class="dato-box" style="margin-top:12px;"><%-- Caja de aviso --%>
-                    No hay paciente en consulta. Llama al siguiente desde Triage.<%-- Aviso de que no hay paciente --%>
+                    No hay paciente en consulta. Llama al siguiente desde Atender.<%-- Aviso de que no hay paciente --%>
                 </div><%-- Fin de la caja --%>
                 <div class="fila-botones" style="margin-top:12px;"><%-- Fila de botones --%>
-                    <a href="index.jsp?vista=triage" class="btn-azul" style="text-decoration:none;padding:10px 14px;text-align:center;">Ir a Triage</a><%-- Enlace a triage --%>
+                    <a href="index.jsp?vista=atender" class="btn-azul" style="text-decoration:none;padding:10px 14px;text-align:center;">Ir a Atender</a><%-- Enlace a atender --%>
                     <a href="index.jsp?vista=historial" class="btn-outline" style="text-decoration:none;padding:10px 14px;text-align:center;">Ver Historial</a><%-- Enlace al historial --%>
                 </div><%-- Fin de la fila --%>
             <% } else { %><%-- Si hay paciente en consulta --%>
