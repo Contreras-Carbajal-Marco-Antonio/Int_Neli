@@ -78,7 +78,6 @@
                         <h3>Paciente en atención</h3><%-- Título de la tarjeta --%>
                         <small>Consulta activa · ID #<%= enAtencion.getId() %></small><%-- Id del paciente --%>
                     </div><%-- Fin del bloque de títulos --%>
-                    <span class="pill-info"><%= SigouamStore.escHtml(enAtencion.getConsultorio() != null ? enAtencion.getConsultorio() : "Consultorio") %></span><%-- Consultorio asignado --%>
                 </div><%-- Fin de la fila --%>
 
                 <%-- Banner con datos del paciente --%>

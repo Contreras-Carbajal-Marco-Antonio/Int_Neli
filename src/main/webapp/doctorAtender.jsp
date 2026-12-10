@@ -39,7 +39,6 @@
                     <small><%= hayEnRevision ? "Consulta activa · ID #" + enAtencion.getId() : "Sin paciente en consulta" %></small><%-- Estado de la consulta --%>
                 </div><%-- Fin del bloque de títulos --%>
                 <% if (hayEnRevision) { %><%-- Si hay paciente en revisión --%>
-                    <span class="pill-info"><%= SigouamStore.escHtml(enAtencion.getConsultorio() != null ? enAtencion.getConsultorio() : "Consultorio") %></span><%-- Consultorio asignado --%>
                 <% } %><%-- Fin del if --%>
             </div><%-- Fin de la fila --%>
 
@@ -130,12 +129,7 @@
             <form method="post" action="atender" id="formLlamarAtender" class="fila-space" style="margin-top: 20px; align-items: flex-end;"><%-- Formulario para llamar al siguiente paciente --%>
                 <input type="hidden" name="accion" value="llamar"><%-- Acción llamar --%>
                 <div style="width: 35%;"><%-- Columna del consultorio --%>
-                    <label for="selectConsultorioAtender">Consultorio asignado</label><%-- Etiqueta del consultorio --%>
-                    <select name="consultorio" id="selectConsultorioAtender" <%= (total == 0 || hayEnRevision) ? "disabled" : "" %>><%-- Lista de consultorios (deshabilitada si no se puede llamar) --%>
-                        <option>Consultorio 01</option><%-- Consultorio 01 --%>
-                        <option selected>Consultorio 02</option><%-- Consultorio 02 (por defecto) --%>
-                        <option>Consultorio 03</option><%-- Consultorio 03 --%>
-                    </select><%-- Fin de la lista --%>
+
                 </div><%-- Fin de la columna --%>
                 <button type="submit" id="btnLlamarAtender" class="btn-azul" style="padding: 10px 20px;" <%= (total == 0 || hayEnRevision) ? "disabled" : "" %>><%-- Botón (deshabilitado si no hay pacientes o si ya hay uno en revisión) --%>
                     Llamar siguiente paciente<%-- Texto del botón --%>

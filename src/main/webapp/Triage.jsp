@@ -173,21 +173,7 @@
                 <% } %><%-- Fin del for --%>
             </div><%-- Fin de la lista --%>
 
-            <form method="post" action="triage" id="formLlamarSiguiente" class="fila-space" style="margin-top: 20px; align-items: flex-end;"><%-- Formulario para llamar al siguiente paciente --%>
-                <input type="hidden" name="accion" value="llamar"><%-- Acción llamar --%>
-                <div style="width: 30%;"><%-- Columna del consultorio --%>
-                    <label>Consultorio asignado</label><%-- Etiqueta del consultorio --%>
-                    <select name="consultorio"><%-- Lista de consultorios --%>
-                        <option>Consultorio 01</option><%-- Consultorio 01 --%>
-                        <option selected>Consultorio 02</option><%-- Consultorio 02 (por defecto) --%>
-                        <option>Consultorio 03</option><%-- Consultorio 03 --%>
-                    </select><%-- Fin de la lista --%>
-                </div><%-- Fin de la columna --%>
-            </form><%-- Fin del formulario --%>
 
-            <div id="mensajeLlamarTriage" class="<%= errorLlamarTriage != null ? "mensaje-error" : "" %>" style="display:<%= errorLlamarTriage != null ? "block" : "none" %>; margin-top:12px; margin-bottom:0;"><%-- Mensaje de error al llamar (visible solo si hay error) --%>
-                <%= errorLlamarTriage != null ? SigouamStore.escHtml(errorLlamarTriage) : "" %><%-- Texto del error escapado --%>
-            </div><%-- Fin del mensaje --%>
         </section><%-- Fin de la columna derecha --%>
     </div><%-- Fin de las columnas --%>
 </main><%-- Fin del contenedor principal --%>

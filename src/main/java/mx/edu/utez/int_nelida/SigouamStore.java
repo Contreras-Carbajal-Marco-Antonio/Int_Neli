@@ -318,7 +318,7 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
         setConsultaBorrador(ctx, borrador); // La guarda como consulta en curso
         deshacer(ctx).vaciar(); // Vacía la pila de indicaciones de la consulta anterior
         return ResultadoLlamado.ok( // Devuelve éxito
-                "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ") llamado a " + consultorio + "." // Mensaje con el paciente y el consultorio
+                "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ")" // Mensaje con el paciente y el consultorio
         );
     }
 }
