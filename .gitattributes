@@ -1,3 +1,7 @@
 # Los scripts del servidor deben quedarse con saltos de línea de Linux
 *.sh text eol=lf
 deploy/*.conf text eol=lf
+# mvnw.cmd lo ejecuta cmd.exe de Windows: saltos de linea de Windows
+*.cmd text eol=crlf
+# mvnw lo ejecuta bash: saltos de linea de Linux
+mvnw text eol=lf
