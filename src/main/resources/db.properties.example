@@ -1,0 +1,22 @@
+# =====================================================================
+#  SIGOUAM - Configuración de la base de datos (PLANTILLA)
+#
+#  En una computadora nueva:
+#    1. Copia este archivo en la misma carpeta con el nombre: db.properties
+#    2. Pon la URL, usuario y contraseña (pídeselos a quien administra el VPS;
+#       están en /var/www/sigouam/dev-db.properties del servidor).
+#    3. Ejecuta el proyecto. No hace falta instalar MySQL ni XAMPP.
+#
+#  db.properties NO se sube a git (está en .gitignore) porque tiene la contraseña.
+#  En el servidor no se usa: ahí mandan DB_URL, DB_USER y DB_PASSWORD del .env.
+# =====================================================================
+
+# --- Base de desarrollo en el VPS (la que usa todo el equipo) ---
+db.url=jdbc:mysql://82.180.161.33:3306/sigouam_dev?sslMode=REQUIRED&allowPublicKeyRetrieval=true&serverTimezone=America/Mexico_City&characterEncoding=UTF-8
+db.user=sigouam_dev
+db.password=PON_AQUI_LA_CONTRASEÑA
+
+# --- Alternativa: MySQL instalado en tu propia PC ---
+# db.url=jdbc:mysql://localhost:3306/sigouam?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Mexico_City&characterEncoding=UTF-8
+# db.user=root
+# db.password=

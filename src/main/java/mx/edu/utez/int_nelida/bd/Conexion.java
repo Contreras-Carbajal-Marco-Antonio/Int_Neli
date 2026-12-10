@@ -1,25 +1,36 @@
 package mx.edu.utez.int_nelida.bd; // Paquete de las clases de acceso a la base de datos
 
+import java.io.IOException; // Error al leer el archivo de configuración
+import java.io.InputStream; // Flujo para leer db.properties
+import java.io.InputStreamReader; // Convierte el flujo a texto
+import java.nio.charset.StandardCharsets; // Lee el archivo en UTF-8 (acentos en contraseñas)
 import java.sql.Connection; // Representa una conexión abierta con MySQL
 import java.sql.DriverManager; // Clase de Java que abre conexiones JDBC
 import java.sql.SQLException; // Error que lanza JDBC cuando falla la base de datos
+import java.util.Properties; // Mapa llave=valor que se carga desde db.properties
 
 /**
  * Abre conexiones a la base de datos MySQL "sigouam".
  *
- * Los datos de conexión se leen de variables de entorno (o propiedades -D de Java):
- *   DB_URL       URL JDBC completa
- *   DB_USER      usuario de MySQL
- *   DB_PASSWORD  contraseña de MySQL
- * Si no existen, se usan los valores de XAMPP local (root sin contraseña).
+ * Los datos de conexión (URL, usuario y contraseña) se buscan en este orden;
+ * gana el primero que tenga valor:
+ *   1. Variables de entorno DB_URL, DB_USER, DB_PASSWORD (así funciona el servidor con su .env)
+ *   2. Propiedades de Java -DDB_URL=... -DDB_USER=... -DDB_PASSWORD=...
+ *   3. Archivo src/main/resources/db.properties (db.url, db.user, db.password)
+ *      Cada computadora tiene el suyo; NO se sube a git. Se crea copiando db.properties.example.
+ *   4. Valores de XAMPP local: localhost:3306, base sigouam, root sin contraseña.
  */
 public final class Conexion { // Clase utilitaria que entrega conexiones a la BD
 
-    private static final String URL = leer("DB_URL", // URL de la BD: se lee de DB_URL o usa la local
-            "jdbc:mysql://localhost:3306/sigouam?useSSL=false&allowPublicKeyRetrieval=true" // Valor por defecto: MySQL local, base sigouam, sin SSL
-                    + "&serverTimezone=America/Mexico_City&characterEncoding=UTF-8"); // Zona horaria de México y acentos en UTF-8
-    private static final String USUARIO = leer("DB_USER", "root"); // Usuario de MySQL: DB_USER o root
-    private static final String CONTRASENA = leer("DB_PASSWORD", ""); // Contraseña de MySQL: DB_PASSWORD o vacía (XAMPP)
+    private static final String ARCHIVO = "db.properties"; // Nombre del archivo de configuración en el classpath
+    private static final String URL_POR_DEFECTO = // URL que se usa si nadie configuró otra
+            "jdbc:mysql://localhost:3306/sigouam?useSSL=false&allowPublicKeyRetrieval=true" // MySQL local, base sigouam, sin SSL
+                    + "&serverTimezone=America/Mexico_City&characterEncoding=UTF-8"; // Zona horaria de México y acentos en UTF-8
+
+    private static final Properties ARCHIVO_PROPS = cargarArchivo(); // Contenido de db.properties (vacío si no existe)
+    private static final String URL = leer("DB_URL", "db.url", URL_POR_DEFECTO); // URL JDBC de la base de datos
+    private static final String USUARIO = leer("DB_USER", "db.user", "root"); // Usuario de MySQL
+    private static final String CONTRASENA = leer("DB_PASSWORD", "db.password", ""); // Contraseña de MySQL
 
     static { // Bloque que se ejecuta una sola vez al cargar la clase
         try { // Intenta cargar el driver
@@ -33,12 +44,43 @@ public final class Conexion { // Clase utilitaria que entrega conexiones a la BD
 
     /** Abre una conexión nueva. Quien la pide la debe cerrar (try-with-resources). */
     public static Connection obtener() throws SQLException { // Método que abre una conexión nueva
-        return DriverManager.getConnection(URL, USUARIO, CONTRASENA); // Conecta con la URL, usuario y contraseña configurados
+        try { // Intenta conectar
+            return DriverManager.getConnection(URL, USUARIO, CONTRASENA); // Conecta con la URL, usuario y contraseña configurados
+        } catch (SQLException e) { // Si no se pudo conectar
+            throw new SQLException("No se pudo conectar a " + sinParametros(URL) + " con el usuario '" + USUARIO // Explica a dónde intentó conectar
+                    + "'. Revisa que MySQL esté encendido, que exista la base de datos y los datos de " + ARCHIVO // Y qué revisar
+                    + ". Detalle: " + e.getMessage(), e.getSQLState(), e.getErrorCode(), e); // Conserva el error original de MySQL
+        }
     }
 
-    private static String leer(String clave, String porDefecto) { // Lee una configuración con valor por defecto
-        String valor = System.getenv(clave); // Primero busca la variable de entorno
-        if (valor == null || valor.isEmpty()) valor = System.getProperty(clave); // Si no existe, busca la propiedad de Java (-D)
-        return (valor == null || valor.isEmpty()) ? porDefecto : valor; // Devuelve el valor encontrado o el valor por defecto
+    /** Busca un valor: variable de entorno, luego propiedad -D, luego db.properties, luego el valor por defecto. */
+    private static String leer(String variable, String llaveArchivo, String porDefecto) { // Lee una configuración
+        String valor = System.getenv(variable); // 1. Variable de entorno (servidor)
+        if (vacio(valor)) valor = System.getProperty(variable); // 2. Propiedad de Java (-D)
+        if (vacio(valor)) valor = ARCHIVO_PROPS.getProperty(llaveArchivo); // 3. Archivo db.properties
+        if (vacio(valor)) return porDefecto; // 4. Valor por defecto (XAMPP)
+        return valor.trim(); // Quita espacios accidentales al inicio o al final
+    }
+
+    /** Carga db.properties desde el classpath; si no existe regresa un Properties vacío. */
+    private static Properties cargarArchivo() { // Lee el archivo de configuración
+        Properties props = new Properties(); // Mapa vacío donde se guardan las llaves
+        try (InputStream in = Conexion.class.getClassLoader().getResourceAsStream(ARCHIVO)) { // Busca el archivo dentro del proyecto compilado
+            if (in != null) { // Si el archivo existe
+                props.load(new InputStreamReader(in, StandardCharsets.UTF_8)); // Lo lee en UTF-8
+            }
+        } catch (IOException e) { // Si el archivo existe pero no se pudo leer
+            throw new IllegalStateException("No se pudo leer " + ARCHIVO, e); // Detiene la app con un mensaje claro
+        }
+        return props; // Devuelve las llaves leídas (o ninguna)
+    }
+
+    private static boolean vacio(String valor) { // Revisa si un texto está vacío
+        return valor == null || valor.trim().isEmpty(); // Vacío si es null o solo espacios
+    }
+
+    private static String sinParametros(String url) { // Quita los parámetros de la URL para mostrarla en el error
+        int i = url.indexOf('?'); // Busca donde empiezan los parámetros
+        return i < 0 ? url : url.substring(0, i); // Devuelve solo jdbc:mysql://host:puerto/base
     }
 }

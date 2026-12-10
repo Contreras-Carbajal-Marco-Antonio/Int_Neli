@@ -22,7 +22,7 @@
         roles = RolDao.listarActivos(); // Lee los roles activos de MySQL
     } catch (Exception e) { // Si falla la conexión
         application.log("No se pudieron leer los roles", e); // Guarda el error en el log de Tomcat
-        errorBd = "No se pudo conectar con la base de datos. Revisa que MySQL esté encendido."; // Mensaje para el usuario
+        errorBd = "No se pudo conectar con la base de datos. Revisa que MySQL esté encendido y los datos de db.properties."; // Mensaje para el usuario
     }
 %><%-- Fin del bloque Java --%>
 <!DOCTYPE html><%-- Documento HTML5 --%>

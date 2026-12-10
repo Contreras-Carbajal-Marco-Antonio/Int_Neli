@@ -40,3 +40,5 @@ build/
 
 # Pruebas automatizadas
 src/test/
+# Credenciales locales de la base de datos (cada PC tiene las suyas)
+src/main/resources/db.properties
