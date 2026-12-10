@@ -1,10 +1,10 @@
 package mx.edu.utez.int_nelida; // Paquete principal de la aplicación
 
 import jakarta.servlet.ServletContext; // Contexto global compartido por toda la aplicación web
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.PrintWriter;
+import jakarta.servlet.http.HttpServletRequest; // Petición HTTP (para saber si es AJAX)
+import jakarta.servlet.http.HttpServletResponse; // Respuesta HTTP (para responder JSON)
+import java.io.IOException; // Excepción de entrada/salida
+import java.io.PrintWriter; // Escritor de texto de la respuesta
 import mx.edu.utez.int_nelida.Adicionales.*; // Importa modelos y estructuras propias
 
 /**
@@ -30,8 +30,8 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
     private SigouamStore() {} // Constructor privado: solo métodos estáticos
 
     public static synchronized void inicializar(ServletContext ctx) { // Crea las estructuras si todavía no existen
-        if (ctx.getAttribute(LOCK_SISTEMA) == null) {
-            ctx.setAttribute(LOCK_SISTEMA, new Object());
+        if (ctx.getAttribute(LOCK_SISTEMA) == null) { // Si todavía no existe el candado del sistema
+            ctx.setAttribute(LOCK_SISTEMA, new Object()); // Lo crea (un objeto que sirve de candado)
         }
         if (ctx.getAttribute(COLA_TRIAGE) == null) { // Si no existe la cola de triage
             ctx.setAttribute(COLA_TRIAGE, new ColaPrioridad()); // La crea vacía
@@ -178,88 +178,88 @@ public final class SigouamStore { // Clase "almacén": guarda y entrega los dato
     }
 
     /** Devuelve un arreglo con los medicamentos que tienen existencias mayores a cero. */
-    public static Medicamento[] medicamentosDisponibles(ServletContext ctx) {
-        Lista<Medicamento> todos = medicamentos(ctx);
-        int count = 0;
-        for (int i = 0; i < todos.tamanio(); i++) {
-            if (todos.obtener(i).getCantidad() > 0) {
-                count++;
+    public static Medicamento[] medicamentosDisponibles(ServletContext ctx) { // Devuelve los medicamentos que tienen existencias
+        Lista<Medicamento> todos = medicamentos(ctx); // Catálogo completo
+        int count = 0; // Contador de medicamentos con existencias
+        for (int i = 0; i < todos.tamanio(); i++) { // Recorre el catálogo
+            if (todos.obtener(i).getCantidad() > 0) { // Si tiene existencias
+                count++; // Lo cuenta
             }
         }
-        Medicamento[] disponibles = new Medicamento[count];
-        int idx = 0;
-        for (int i = 0; i < todos.tamanio(); i++) {
-            Medicamento m = todos.obtener(i);
-            if (m.getCantidad() > 0) {
-                disponibles[idx++] = m;
+        Medicamento[] disponibles = new Medicamento[count]; // Arreglo del tamaño exacto
+        int idx = 0; // Posición donde se guarda el siguiente
+        for (int i = 0; i < todos.tamanio(); i++) { // Recorre de nuevo el catálogo
+            Medicamento m = todos.obtener(i); // Medicamento actual
+            if (m.getCantidad() > 0) { // Si tiene existencias
+                disponibles[idx++] = m; // Lo guarda y avanza la posición
             }
         }
-        return disponibles;
+        return disponibles; // Devuelve los disponibles
     }
 
     /** Escapa caracteres especiales para imprimir texto de forma segura en HTML y atributos. */
-    public static String escHtml(String texto) {
-        if (texto == null) return "";
-        StringBuilder sb = new StringBuilder(texto.length());
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            switch (c) {
-                case '&': sb.append("&amp;"); break;
-                case '<': sb.append("&lt;"); break;
-                case '>': sb.append("&gt;"); break;
-                case '"': sb.append("&quot;"); break;
-                case '\'': sb.append("&#39;"); break;
-                default: sb.append(c);
+    public static String escHtml(String texto) { // Escapa texto para mostrarlo en HTML sin riesgo
+        if (texto == null) return ""; // Si es null devuelve texto vacío
+        StringBuilder sb = new StringBuilder(texto.length()); // Texto de salida
+        for (int i = 0; i < texto.length(); i++) { // Recorre cada carácter
+            char c = texto.charAt(i); // Carácter actual
+            switch (c) { // Revisa si es especial
+                case '&': sb.append("&amp;"); break; // & se escribe como &amp;
+                case '<': sb.append("&lt;"); break; // < se escribe como &lt;
+                case '>': sb.append("&gt;"); break; // > se escribe como &gt;
+                case '"': sb.append("&quot;"); break; // Comilla doble se escribe como &quot;
+                case '\'': sb.append("&#39;"); break; // Comilla simple se escribe como &#39;
+                default: sb.append(c); // Cualquier otro carácter se copia igual
             }
         }
-        return sb.toString();
+        return sb.toString(); // Devuelve el texto escapado
     }
 
     /** Escapa un texto para incrustarlo dentro de una cadena JSON. */
-    public static String escJson(String texto) {
-        if (texto == null) return "";
-        StringBuilder sb = new StringBuilder(texto.length());
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            switch (c) {
-                case '\\': sb.append("\\\\"); break;
-                case '"': sb.append("\\\""); break;
-                case '\n': sb.append("\\n"); break;
-                case '\r': sb.append("\\r"); break;
-                case '\t': sb.append("\\t"); break;
-                default: sb.append(c);
+    public static String escJson(String texto) { // Escapa texto para meterlo en un JSON
+        if (texto == null) return ""; // Si es null devuelve texto vacío
+        StringBuilder sb = new StringBuilder(texto.length()); // Texto de salida
+        for (int i = 0; i < texto.length(); i++) { // Recorre cada carácter
+            char c = texto.charAt(i); // Carácter actual
+            switch (c) { // Revisa si es especial
+                case '\\': sb.append("\\\\"); break; // Diagonal invertida se duplica
+                case '"': sb.append("\\\""); break; // Comilla doble se escapa
+                case '\n': sb.append("\\n"); break; // Salto de línea como \n
+                case '\r': sb.append("\\r"); break; // Retorno de carro como \r
+                case '\t': sb.append("\\t"); break; // Tabulador como \t
+                default: sb.append(c); // Cualquier otro carácter se copia igual
             }
         }
-        return sb.toString();
+        return sb.toString(); // Devuelve el texto escapado
     }
 
     /** Devuelve el objeto de bloqueo compartido del contexto para serializar operaciones concurrentes. */
-    public static Object obtenerLock(ServletContext ctx) {
-        Object lock = ctx.getAttribute(LOCK_SISTEMA);
-        if (lock == null) {
-            inicializar(ctx);
-            lock = ctx.getAttribute(LOCK_SISTEMA);
+    public static Object obtenerLock(ServletContext ctx) { // Devuelve el candado compartido del sistema
+        Object lock = ctx.getAttribute(LOCK_SISTEMA); // Lo lee del contexto
+        if (lock == null) { // Si no existe
+            inicializar(ctx); // Inicializa las estructuras (lo crea)
+            lock = ctx.getAttribute(LOCK_SISTEMA); // Lo vuelve a leer
         }
-        return lock;
+        return lock; // Devuelve el candado
     }
 
     /** Indica si la petición HTTP proviene de una llamada AJAX/Fetch. */
-    public static boolean esAjax(HttpServletRequest request) {
-        return "XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
+    public static boolean esAjax(HttpServletRequest request) { // Indica si la petición viene del JavaScript (AJAX)
+        return "XMLHttpRequest".equals(request.getHeader("X-Requested-With")); // El JS manda el encabezado X-Requested-With
     }
 
     /** Envía una respuesta JSON estándar {exito, mensaje} con el código HTTP apropiado. */
-    public static void responderJson(HttpServletResponse response, boolean exito, String mensaje) throws IOException {
-        responderJson(response, exito ? HttpServletResponse.SC_OK : HttpServletResponse.SC_BAD_REQUEST, exito, mensaje);
+    public static void responderJson(HttpServletResponse response, boolean exito, String mensaje) throws IOException { // Responde JSON con 200 si salió bien o 400 si no
+        responderJson(response, exito ? HttpServletResponse.SC_OK : HttpServletResponse.SC_BAD_REQUEST, exito, mensaje); // Llama a la versión con código HTTP
     }
 
     /** Envía una respuesta JSON estándar {exito, mensaje} con código HTTP explícito. */
-    public static void responderJson(HttpServletResponse response, int status, boolean exito, String mensaje) throws IOException {
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.setStatus(status);
-        PrintWriter out = response.getWriter();
-        out.print("{\"exito\":" + exito + ",\"mensaje\":\"" + escJson(mensaje) + "\"}");
-        out.flush();
+    public static void responderJson(HttpServletResponse response, int status, boolean exito, String mensaje) throws IOException { // Responde JSON con el código HTTP indicado
+        response.setContentType("application/json"); // Indica que la respuesta es JSON
+        response.setCharacterEncoding("UTF-8"); // En UTF-8 para los acentos
+        response.setStatus(status); // Código HTTP de la respuesta
+        PrintWriter out = response.getWriter(); // Escritor de la respuesta
+        out.print("{\"exito\":" + exito + ",\"mensaje\":\"" + escJson(mensaje) + "\"}"); // Escribe {"exito":..., "mensaje":"..."}
+        out.flush(); // Envía la respuesta
     }
 }

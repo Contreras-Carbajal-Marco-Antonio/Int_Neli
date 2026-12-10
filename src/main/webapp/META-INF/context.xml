@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context>
+    <!-- La cookie de sesión no se envía desde otros sitios (protege contra CSRF) -->
+    <CookieProcessor sameSiteCookies="lax" />
+</Context>

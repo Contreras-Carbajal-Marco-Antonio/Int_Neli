@@ -1,374 +1,384 @@
-(function () {
-    "use strict";
+(function () { // Función que se ejecuta sola (aísla las variables)
+    "use strict"; // Modo estricto de JavaScript
 
-    if (window.__sigouamInicializado) return;
-    window.__sigouamInicializado = true;
+    if (window.__sigouamInicializado) return; // Si el script ya se cargó, no lo vuelve a iniciar
+    window.__sigouamInicializado = true; // Marca que ya se inició
 
-    let ultimoAccionConsultorio = "";
+    let ultimoAccionConsultorio = ""; // Último botón presionado en el consultorio
 
-    function parseDoc(html) {
-        return new DOMParser().parseFromString(html, "text/html");
+    function parseDoc(html) { // Convierte texto HTML en un documento
+        return new DOMParser().parseFromString(html, "text/html"); // Usa el lector de HTML del navegador
     }
 
-    async function fetchHtmlDoc(url) {
-        const resp = await fetch(url, {
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-            cache: "no-store"
+    // Si el servidor responde 401 la sesión expiró: regresa al login
+    function revisarSesion(resp) { // Revisa si la sesión expiró
+        if (resp.status === 401) { // Si el servidor respondió 401
+            window.location.href = "login.jsp"; // Manda al usuario al login
+            throw new Error("Sesión expirada"); // Detiene lo que se estaba haciendo
+        }
+    }
+
+    async function fetchHtmlDoc(url) { // Pide una página al servidor y la convierte en documento
+        const resp = await fetch(url, { // Hace la petición
+            headers: { "X-Requested-With": "XMLHttpRequest" }, // Avisa al servidor que es AJAX
+            cache: "no-store" // No usa la caché del navegador
         });
-        const html = await resp.text();
-        return parseDoc(html);
+        revisarSesion(resp); // Revisa si la sesión expiró
+        const html = await resp.text(); // Lee el HTML de la respuesta
+        return parseDoc(html); // Lo convierte en documento
     }
 
-    function syncChrome(doc) {
-        const atendidosNuevo = doc.getElementById("headerAtendidos");
-        const atendidosActual = document.getElementById("headerAtendidos");
-        if (atendidosNuevo && atendidosActual) {
-            atendidosActual.textContent = atendidosNuevo.textContent;
+    function syncChrome(doc) { // Actualiza el encabezado y el pie con los datos nuevos
+        const atendidosNuevo = doc.getElementById("headerAtendidos"); // Contador de atendidos en la página nueva
+        const atendidosActual = document.getElementById("headerAtendidos"); // Contador de atendidos en la página actual
+        if (atendidosNuevo && atendidosActual) { // Si existen ambos
+            atendidosActual.textContent = atendidosNuevo.textContent; // Copia el valor nuevo
         }
 
-        const pendientesNuevo = doc.getElementById("footerPendientes");
-        const pendientesActual = document.getElementById("footerPendientes");
-        if (pendientesNuevo && pendientesActual) {
-            pendientesActual.textContent = pendientesNuevo.textContent;
+        const pendientesNuevo = doc.getElementById("footerPendientes"); // Recetas pendientes en la página nueva
+        const pendientesActual = document.getElementById("footerPendientes"); // Recetas pendientes en la página actual
+        if (pendientesNuevo && pendientesActual) { // Si existen ambos
+            pendientesActual.textContent = pendientesNuevo.textContent; // Copia el valor nuevo
         }
 
-        const tabsNuevas = doc.querySelectorAll(".tabs a");
-        const tabsActuales = document.querySelectorAll(".tabs a");
-        if (tabsNuevas.length === tabsActuales.length) {
-            tabsActuales.forEach(function (tab, idx) {
-                tab.className = tabsNuevas[idx].className;
+        const tabsNuevas = doc.querySelectorAll(".tabs a"); // Pestañas de la página nueva
+        const tabsActuales = document.querySelectorAll(".tabs a"); // Pestañas de la página actual
+        if (tabsNuevas.length === tabsActuales.length) { // Si hay las mismas pestañas
+            tabsActuales.forEach(function (tab, idx) { // Recorre cada pestaña
+                tab.className = tabsNuevas[idx].className; // Copia cuál está activa
             });
         }
     }
 
-    async function cargarVista(url, pushHistory) {
-        if (pushHistory === undefined) pushHistory = true;
-        const doc = await fetchHtmlDoc(url);
-        const nuevoContenido = doc.getElementById("vistaContenido");
-        const contenedor = document.getElementById("vistaContenido");
-        if (nuevoContenido && contenedor) {
-            contenedor.innerHTML = nuevoContenido.innerHTML;
+    async function cargarVista(url, pushHistory) { // Cambia de vista sin recargar toda la página
+        if (pushHistory === undefined) pushHistory = true; // Por defecto guarda la URL en el historial
+        const doc = await fetchHtmlDoc(url); // Pide la vista al servidor
+        const nuevoContenido = doc.getElementById("vistaContenido"); // Contenido de la vista nueva
+        const contenedor = document.getElementById("vistaContenido"); // Contenedor de la página actual
+        if (nuevoContenido && contenedor) { // Si existen ambos
+            contenedor.innerHTML = nuevoContenido.innerHTML; // Reemplaza el contenido
         }
-        syncChrome(doc);
-        if (pushHistory) {
-            window.history.pushState({}, "", url);
+        syncChrome(doc); // Actualiza encabezado y pie
+        if (pushHistory) { // Si se debe guardar en el historial
+            window.history.pushState({}, "", url); // Cambia la URL del navegador
         }
-        inicializarVista();
+        inicializarVista(); // Activa los eventos de la vista nueva
     }
 
-    async function postFormAjax(url, params) {
-        const resp = await fetch(url, {
-            method: "POST",
-            headers: {
-                "X-Requested-With": "XMLHttpRequest",
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+    async function postFormAjax(url, params) { // Envía un formulario por AJAX y regresa el JSON
+        const resp = await fetch(url, { // Hace la petición
+            method: "POST", // Método POST
+            headers: { // Encabezados
+                "X-Requested-With": "XMLHttpRequest", // Avisa al servidor que es AJAX
+                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" // Datos de formulario en UTF-8
             },
-            body: params.toString()
+            body: params.toString() // Datos del formulario
         });
-        let data;
-        try {
-            data = await resp.json();
-        } catch (e) {
-            data = { exito: false, mensaje: "Respuesta inesperada del servidor." };
+        revisarSesion(resp); // Revisa si la sesión expiró
+        let data; // Respuesta en JSON
+        try { // Intenta leerla
+            data = await resp.json(); // Convierte la respuesta a objeto
+        } catch (e) { // Si no es JSON
+            data = { exito: false, mensaje: "Respuesta inesperada del servidor." }; // Arma un error genérico
         }
-        return { ok: resp.ok, data: data };
+        return { ok: resp.ok, data: data }; // Devuelve si salió bien y los datos
     }
 
-    function mostrarMensaje(el, exito, texto) {
-        if (!el) return;
-        el.style.display = "block";
-        el.className = exito ? "mensaje-exito" : "mensaje-error";
-        el.textContent = texto;
+    function mostrarMensaje(el, exito, texto) { // Muestra un mensaje de éxito o error
+        if (!el) return; // Si no existe el elemento no hace nada
+        el.style.display = "block"; // Lo hace visible
+        el.className = exito ? "mensaje-exito" : "mensaje-error"; // Verde si es éxito, rojo si es error
+        el.textContent = texto; // Pone el texto
     }
 
-    function ocultarMensaje(el) {
-        if (!el) return;
-        el.style.display = "none";
-        el.textContent = "";
+    function ocultarMensaje(el) { // Oculta un mensaje
+        if (!el) return; // Si no existe el elemento no hace nada
+        el.style.display = "none"; // Lo oculta
+        el.textContent = ""; // Borra el texto
     }
 
-    async function ejecutarConBloqueo(boton, tarea) {
-        if (boton && boton.dataset.ocupado === "1") return;
-        const estabaDeshabilitado = boton ? boton.disabled : false;
-        if (boton) {
-            boton.dataset.ocupado = "1";
-            boton.disabled = true;
+    async function ejecutarConBloqueo(boton, tarea) { // Ejecuta una tarea bloqueando el botón (evita doble clic)
+        if (boton && boton.dataset.ocupado === "1") return; // Si el botón ya está ocupado no hace nada
+        const estabaDeshabilitado = boton ? boton.disabled : false; // Guarda si ya estaba deshabilitado
+        if (boton) { // Si hay botón
+            boton.dataset.ocupado = "1"; // Lo marca como ocupado
+            boton.disabled = true; // Lo deshabilita
         }
-        try {
-            await tarea();
-        } finally {
-            if (boton) {
-                delete boton.dataset.ocupado;
-                boton.disabled = estabaDeshabilitado;
+        try { // Intenta ejecutar la tarea
+            await tarea(); // Espera a que termine
+        } finally { // Al terminar (bien o mal)
+            if (boton) { // Si hay botón
+                delete boton.dataset.ocupado; // Quita la marca de ocupado
+                boton.disabled = estabaDeshabilitado; // Regresa su estado original
             }
         }
     }
 
     // ===================== Consultorio Médico =====================
 
-    function actualizarCamposIndicacion() {
-        const selectTipo = document.getElementById("selectTipoIndicacion");
-        if (!selectTipo) return;
+    function actualizarCamposIndicacion() { // Muestra los campos según el tipo de indicación
+        const selectTipo = document.getElementById("selectTipoIndicacion"); // Lista de tipos
+        if (!selectTipo) return; // Si no existe no hace nada
 
-        const tipo = selectTipo.value;
-        const camposMed = document.getElementById("camposMedicamento");
-        const camposDiag = document.getElementById("camposDiagnostico");
-        const camposEst = document.getElementById("camposEstudio");
+        const tipo = selectTipo.value; // Tipo elegido
+        const camposMed = document.getElementById("camposMedicamento"); // Campos de medicamento
+        const camposDiag = document.getElementById("camposDiagnostico"); // Campos de diagnóstico
+        const camposEst = document.getElementById("camposEstudio"); // Campos de estudio
 
-        if (camposMed) camposMed.style.display = tipo === "medicamento" ? "block" : "none";
-        if (camposDiag) camposDiag.style.display = tipo === "diagnostico" ? "block" : "none";
-        if (camposEst) camposEst.style.display = tipo === "estudio" ? "block" : "none";
+        if (camposMed) camposMed.style.display = tipo === "medicamento" ? "block" : "none"; // Muestra los de medicamento si corresponde
+        if (camposDiag) camposDiag.style.display = tipo === "diagnostico" ? "block" : "none"; // Muestra los de diagnóstico si corresponde
+        if (camposEst) camposEst.style.display = tipo === "estudio" ? "block" : "none"; // Muestra los de estudio si corresponde
 
-        ocultarMensaje(document.getElementById("errorAgregarAccion"));
+        ocultarMensaje(document.getElementById("errorAgregarAccion")); // Oculta el error anterior
     }
 
-    function validarDosisJS(dosis) {
-        const valor = (dosis || "").trim();
-        if (!valor) {
-            return "La dosis es obligatoria.";
+    function validarDosisJS(dosis) { // Valida la dosis (igual que el servidor)
+        const valor = (dosis || "").trim(); // Texto sin espacios en los extremos
+        if (!valor) { // Si está vacía
+            return "La dosis es obligatoria."; // Error de dosis obligatoria
         }
-        if (/(^|\s)-\s*\d/.test(valor)) {
-            return "La dosis debe tener una cantidad válida mayor que cero.";
+        if (/(^|\s)-\s*\d/.test(valor)) { // Si tiene un número negativo
+            return "La dosis debe tener una cantidad válida mayor que cero."; // Error de dosis negativa
         }
-        if (!/^[0-9a-zA-ZáéíóúÁÉÍÓÚüÜñÑ\s.,/%°µ()-]+$/.test(valor)) {
-            return "La dosis contiene caracteres no válidos. Usa números y unidades de medición (ej. 500 mg).";
+        if (!/^[0-9a-zA-ZáéíóúÁÉÍÓÚüÜñÑ\s.,/%°µ()-]+$/.test(valor)) { // Si tiene caracteres no permitidos
+            return "La dosis contiene caracteres no válidos. Usa números y unidades de medición (ej. 500 mg)."; // Error de caracteres inválidos
         }
-        const coincidencia = valor.match(/\d+(?:[.,]\d+)?/);
-        if (!coincidencia) {
-            return "La dosis debe incluir una cantidad numérica mayor que cero (ej. 500 mg).";
+        const coincidencia = valor.match(/\d+(?:[.,]\d+)?/); // Busca el primer número
+        if (!coincidencia) { // Si no hay número
+            return "La dosis debe incluir una cantidad numérica mayor que cero (ej. 500 mg)."; // Error de número obligatorio
         }
-        const numero = parseFloat(coincidencia[0].replace(",", "."));
-        if (isNaN(numero) || numero <= 0) {
-            return "La dosis debe ser mayor que cero.";
+        const numero = parseFloat(coincidencia[0].replace(",", ".")); // Convierte el número aceptando coma decimal
+        if (isNaN(numero) || numero <= 0) { // Si no es número o es cero
+            return "La dosis debe ser mayor que cero."; // Error de dosis en cero
         }
-        return null;
+        return null; // Dosis válida
     }
 
-    function validarIndicacionActiva(form) {
-        const selectTipo = form.querySelector("#selectTipoIndicacion");
-        const tipo = selectTipo ? selectTipo.value : "medicamento";
+    function validarIndicacionActiva(form) { // Valida la indicación que se está capturando
+        const selectTipo = form.querySelector("#selectTipoIndicacion"); // Lista de tipos
+        const tipo = selectTipo ? selectTipo.value : "medicamento"; // Tipo elegido (medicamento por defecto)
 
-        if (tipo === "medicamento") {
-            const selectMed = form.querySelector("#selectMedicamento");
-            const inputDosis = form.querySelector("#inputDosis");
-            const inputFrec = form.querySelector("#inputFrecuencia");
-            const inputCant = form.querySelector("#inputCantidad");
+        if (tipo === "medicamento") { // Si es medicamento
+            const selectMed = form.querySelector("#selectMedicamento"); // Lista de medicamentos
+            const inputDosis = form.querySelector("#inputDosis"); // Campo de dosis
+            const inputFrec = form.querySelector("#inputFrecuencia"); // Campo de frecuencia
+            const inputCant = form.querySelector("#inputCantidad"); // Campo de cantidad
 
-            if (!selectMed || !selectMed.value.trim()) {
-                return "Debes seleccionar un medicamento.";
+            if (!selectMed || !selectMed.value.trim()) { // Si no eligió medicamento
+                return "Debes seleccionar un medicamento."; // Error de medicamento obligatorio
             }
-            const errDosis = validarDosisJS(inputDosis ? inputDosis.value : "");
-            if (errDosis) {
-                return errDosis;
+            const errDosis = validarDosisJS(inputDosis ? inputDosis.value : ""); // Valida la dosis
+            if (errDosis) { // Si es inválida
+                return errDosis; // Devuelve el error
             }
-            if (!inputFrec || !inputFrec.value.trim()) {
-                return "La frecuencia es obligatoria.";
+            if (!inputFrec || !inputFrec.value.trim()) { // Si falta la frecuencia
+                return "La frecuencia es obligatoria."; // Error de frecuencia obligatoria
             }
-            const cantVal = inputCant ? inputCant.value.trim() : "";
-            if ((inputCant && inputCant.validity && inputCant.validity.badInput) || !/^[1-9]\d*$/.test(cantVal)) {
-                return "La cantidad debe ser un número entero positivo mayor a cero.";
+            const cantVal = inputCant ? inputCant.value.trim() : ""; // Cantidad escrita
+            if ((inputCant && inputCant.validity && inputCant.validity.badInput) || !/^[1-9]\d*$/.test(cantVal)) { // Si no es un entero positivo
+                return "La cantidad debe ser un número entero positivo mayor a cero."; // Error de cantidad inválida
             }
-            return null;
+            return null; // Indicación válida
         }
 
-        if (tipo === "diagnostico") {
-            const diag = form.querySelector("#inputDiagnostico");
-            if (!diag || !diag.value.trim()) {
-                return "El campo de diagnóstico no debe estar vacío.";
+        if (tipo === "diagnostico") { // Si es diagnóstico
+            const diag = form.querySelector("#inputDiagnostico"); // Campo del diagnóstico
+            if (!diag || !diag.value.trim()) { // Si está vacío
+                return "El campo de diagnóstico no debe estar vacío."; // Error de diagnóstico vacío
             }
-            return null;
+            return null; // Indicación válida
         }
 
-        if (tipo === "estudio") {
-            const est = form.querySelector("#inputEstudio");
-            if (!est || !est.value.trim()) {
-                return "El campo de estudio no debe estar vacío.";
+        if (tipo === "estudio") { // Si es estudio
+            const est = form.querySelector("#inputEstudio"); // Campo del estudio
+            if (!est || !est.value.trim()) { // Si está vacío
+                return "El campo de estudio no debe estar vacío."; // Error de estudio vacío
             }
-            return null;
+            return null; // Indicación válida
         }
 
-        return "Tipo de indicación no válido.";
+        return "Tipo de indicación no válido."; // Cualquier otro tipo es inválido
     }
 
-    function hayEntradaPendienteConsultorio(form) {
-        const selectTipo = form.querySelector("#selectTipoIndicacion");
-        const tipo = selectTipo ? selectTipo.value : "medicamento";
+    function hayEntradaPendienteConsultorio(form) { // Revisa si quedó una indicación escrita sin agregar
+        const selectTipo = form.querySelector("#selectTipoIndicacion"); // Lista de tipos
+        const tipo = selectTipo ? selectTipo.value : "medicamento"; // Tipo elegido
 
-        if (tipo === "diagnostico") {
-            const diag = form.querySelector("#inputDiagnostico");
-            return !!(diag && diag.value.trim());
+        if (tipo === "diagnostico") { // Si es diagnóstico
+            const diag = form.querySelector("#inputDiagnostico"); // Campo del diagnóstico
+            return !!(diag && diag.value.trim()); // true si tiene texto
         }
-        if (tipo === "estudio") {
-            const est = form.querySelector("#inputEstudio");
-            return !!(est && est.value.trim());
+        if (tipo === "estudio") { // Si es estudio
+            const est = form.querySelector("#inputEstudio"); // Campo del estudio
+            return !!(est && est.value.trim()); // true si tiene texto
         }
-        const selectMed = form.querySelector("#selectMedicamento");
-        const inputDosis = form.querySelector("#inputDosis");
-        const inputFrec = form.querySelector("#inputFrecuencia");
-        const inputCant = form.querySelector("#inputCantidad");
-        const cantVal = inputCant ? inputCant.value.trim() : "";
-        return !!(
-            (selectMed && selectMed.value.trim()) ||
-            (inputDosis && inputDosis.value.trim()) ||
-            (inputFrec && inputFrec.value.trim()) ||
-            (inputCant && inputCant.validity && inputCant.validity.badInput) ||
-            (cantVal !== "" && cantVal !== "1")
+        const selectMed = form.querySelector("#selectMedicamento"); // Lista de medicamentos
+        const inputDosis = form.querySelector("#inputDosis"); // Campo de dosis
+        const inputFrec = form.querySelector("#inputFrecuencia"); // Campo de frecuencia
+        const inputCant = form.querySelector("#inputCantidad"); // Campo de cantidad
+        const cantVal = inputCant ? inputCant.value.trim() : ""; // Cantidad escrita
+        return !!( // true si hay algo escrito
+            (selectMed && selectMed.value.trim()) || // Eligió medicamento
+            (inputDosis && inputDosis.value.trim()) || // o escribió dosis
+            (inputFrec && inputFrec.value.trim()) || // o escribió frecuencia
+            (inputCant && inputCant.validity && inputCant.validity.badInput) || // o la cantidad no es válida
+            (cantVal !== "" && cantVal !== "1") // o cambió la cantidad de 1
         );
     }
 
-    function limpiarCamposIndicacion(form) {
-        const selectMed = form.querySelector("#selectMedicamento");
-        const inputDosis = form.querySelector("#inputDosis");
-        const inputFrec = form.querySelector("#inputFrecuencia");
-        const inputCant = form.querySelector("#inputCantidad");
-        const inputDiag = form.querySelector("#inputDiagnostico");
-        const inputEst = form.querySelector("#inputEstudio");
+    function limpiarCamposIndicacion(form) { // Limpia los campos de la indicación
+        const selectMed = form.querySelector("#selectMedicamento"); // Lista de medicamentos
+        const inputDosis = form.querySelector("#inputDosis"); // Campo de dosis
+        const inputFrec = form.querySelector("#inputFrecuencia"); // Campo de frecuencia
+        const inputCant = form.querySelector("#inputCantidad"); // Campo de cantidad
+        const inputDiag = form.querySelector("#inputDiagnostico"); // Campo de diagnóstico
+        const inputEst = form.querySelector("#inputEstudio"); // Campo de estudio
 
-        if (selectMed) selectMed.value = "";
-        if (inputDosis) inputDosis.value = "";
-        if (inputFrec) inputFrec.value = "";
-        if (inputCant) inputCant.value = "1";
-        if (inputDiag) inputDiag.value = "";
-        if (inputEst) inputEst.value = "";
+        if (selectMed) selectMed.value = ""; // Quita el medicamento elegido
+        if (inputDosis) inputDosis.value = ""; // Borra la dosis
+        if (inputFrec) inputFrec.value = ""; // Borra la frecuencia
+        if (inputCant) inputCant.value = "1"; // Regresa la cantidad a 1
+        if (inputDiag) inputDiag.value = ""; // Borra el diagnóstico
+        if (inputEst) inputEst.value = ""; // Borra el estudio
     }
 
-    async function refrescarListaAccionesConsultorio() {
-        const doc = await fetchHtmlDoc("index.jsp?vista=consultorio");
-        const listaNueva = doc.getElementById("listaAccionesConsultorio");
-        const listaActual = document.getElementById("listaAccionesConsultorio");
-        if (listaNueva && listaActual) {
-            listaActual.innerHTML = listaNueva.innerHTML;
+    async function refrescarListaAccionesConsultorio() { // Actualiza la lista de indicaciones sin recargar
+        const doc = await fetchHtmlDoc("index.jsp?vista=consultorio"); // Pide la vista del consultorio
+        const listaNueva = doc.getElementById("listaAccionesConsultorio"); // Lista nueva
+        const listaActual = document.getElementById("listaAccionesConsultorio"); // Lista actual
+        if (listaNueva && listaActual) { // Si existen ambas
+            listaActual.innerHTML = listaNueva.innerHTML; // Reemplaza la lista
         }
-        const btnDeshacerNuevo = doc.getElementById("btnDeshacerAccion");
-        const btnDeshacerActual = document.getElementById("btnDeshacerAccion");
-        if (btnDeshacerNuevo && btnDeshacerActual) {
-            btnDeshacerActual.disabled = btnDeshacerNuevo.disabled;
+        const btnDeshacerNuevo = doc.getElementById("btnDeshacerAccion"); // Botón deshacer nuevo
+        const btnDeshacerActual = document.getElementById("btnDeshacerAccion"); // Botón deshacer actual
+        if (btnDeshacerNuevo && btnDeshacerActual) { // Si existen ambos
+            btnDeshacerActual.disabled = btnDeshacerNuevo.disabled; // Copia si está habilitado
         }
-        const selectMedNuevo = doc.getElementById("selectMedicamento");
-        const selectMedActual = document.getElementById("selectMedicamento");
-        if (selectMedNuevo && selectMedActual) {
-            const valorPrevio = selectMedActual.value;
-            selectMedActual.innerHTML = selectMedNuevo.innerHTML;
-            if (valorPrevio && selectMedActual.querySelector('option[value="' + CSS.escape(valorPrevio) + '"]')) {
-                selectMedActual.value = valorPrevio;
+        const selectMedNuevo = doc.getElementById("selectMedicamento"); // Lista de medicamentos nueva
+        const selectMedActual = document.getElementById("selectMedicamento"); // Lista de medicamentos actual
+        if (selectMedNuevo && selectMedActual) { // Si existen ambas
+            const valorPrevio = selectMedActual.value; // Guarda el medicamento elegido
+            selectMedActual.innerHTML = selectMedNuevo.innerHTML; // Reemplaza las opciones (existencias actualizadas)
+            if (valorPrevio && selectMedActual.querySelector('option[value="' + CSS.escape(valorPrevio) + '"]')) { // Si el medicamento elegido sigue en la lista
+                selectMedActual.value = valorPrevio; // Lo vuelve a seleccionar
             }
         }
-        syncChrome(doc);
+        syncChrome(doc); // Actualiza encabezado y pie
     }
 
-    async function manejarSubmitConsultorio(form, submitter) {
-        const accion = (submitter && submitter.value) || ultimoAccionConsultorio || "guardar_borrador";
-        const errorAgregarEl = document.getElementById("errorAgregarAccion");
-        const msgConsultorioEl = document.getElementById("mensajeConsultorio");
+    async function manejarSubmitConsultorio(form, submitter) { // Maneja los botones del formulario del consultorio
+        const accion = (submitter && submitter.value) || ultimoAccionConsultorio || "guardar_borrador"; // Acción del botón presionado
+        const errorAgregarEl = document.getElementById("errorAgregarAccion"); // Mensaje de error al agregar
+        const msgConsultorioEl = document.getElementById("mensajeConsultorio"); // Mensaje general del consultorio
 
-        ocultarMensaje(errorAgregarEl);
-        ocultarMensaje(msgConsultorioEl);
+        ocultarMensaje(errorAgregarEl); // Oculta el error anterior
+        ocultarMensaje(msgConsultorioEl); // Oculta el mensaje anterior
 
-        if (accion === "agregar_accion") {
-            const errInd = validarIndicacionActiva(form);
-            if (errInd) {
-                mostrarMensaje(errorAgregarEl, false, errInd);
-                return;
+        if (accion === "agregar_accion") { // Si se presionó Añadir
+            const errInd = validarIndicacionActiva(form); // Valida la indicación
+            if (errInd) { // Si es inválida
+                mostrarMensaje(errorAgregarEl, false, errInd); // Muestra el error
+                return; // No envía nada
             }
 
-            await ejecutarConBloqueo(submitter, async function () {
-                const datos = new URLSearchParams(new FormData(form));
-                datos.set("accion", "agregar_accion");
-                try {
-                    const { data } = await postFormAjax(form.action, datos);
-                    if (!data.exito) {
-                        mostrarMensaje(errorAgregarEl, false, data.mensaje);
-                        return;
+            await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+                const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+                datos.set("accion", "agregar_accion"); // Indica la acción
+                try { // Intenta enviar
+                    const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                    if (!data.exito) { // Si el servidor rechazó
+                        mostrarMensaje(errorAgregarEl, false, data.mensaje); // Muestra su mensaje
+                        return; // Termina
                     }
-                    await refrescarListaAccionesConsultorio();
-                    limpiarCamposIndicacion(form);
-                    ocultarMensaje(errorAgregarEl);
-                } catch (e) {
-                    mostrarMensaje(errorAgregarEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                    await refrescarListaAccionesConsultorio(); // Actualiza la lista de indicaciones
+                    limpiarCamposIndicacion(form); // Limpia los campos
+                    ocultarMensaje(errorAgregarEl); // Oculta el error
+                } catch (e) { // Si falló la conexión
+                    mostrarMensaje(errorAgregarEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
                 }
             });
-            return;
+            return; // Termina
         }
 
-        if (accion === "deshacer") {
-            await ejecutarConBloqueo(submitter, async function () {
-                const datos = new URLSearchParams(new FormData(form));
-                datos.set("accion", "deshacer");
-                try {
-                    const { data } = await postFormAjax(form.action, datos);
-                    if (!data.exito) {
-                        mostrarMensaje(msgConsultorioEl, false, data.mensaje);
-                        return;
+        if (accion === "deshacer") { // Si se presionó Deshacer
+            await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+                const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+                datos.set("accion", "deshacer"); // Indica la acción
+                try { // Intenta enviar
+                    const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                    if (!data.exito) { // Si el servidor rechazó
+                        mostrarMensaje(msgConsultorioEl, false, data.mensaje); // Muestra su mensaje
+                        return; // Termina
                     }
-                    await refrescarListaAccionesConsultorio();
-                } catch (e) {
-                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                    await refrescarListaAccionesConsultorio(); // Actualiza la lista de indicaciones
+                } catch (e) { // Si falló la conexión
+                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
                 }
             });
-            return;
+            return; // Termina
         }
 
-        if (accion === "guardar_borrador") {
-            await ejecutarConBloqueo(submitter, async function () {
-                const datos = new URLSearchParams(new FormData(form));
-                datos.set("accion", "guardar_borrador");
-                try {
-                    const { data } = await postFormAjax(form.action, datos);
-                    mostrarMensaje(msgConsultorioEl, !!data.exito, data.mensaje);
-                } catch (e) {
-                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+        if (accion === "guardar_borrador") { // Si se presionó Guardar borrador
+            await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+                const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+                datos.set("accion", "guardar_borrador"); // Indica la acción
+                try { // Intenta enviar
+                    const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                    mostrarMensaje(msgConsultorioEl, !!data.exito, data.mensaje); // Muestra el mensaje del servidor
+                } catch (e) { // Si falló la conexión
+                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
                 }
             });
-            return;
+            return; // Termina
         }
 
-        if (accion === "finalizar") {
-            const errores = [];
-            const sintomas = form.querySelector("#inputSintomas");
-            const signos = form.querySelector("#inputSignos");
-            const antecedentes = form.querySelector("#inputAntecedentes");
+        if (accion === "finalizar") { // Si se presionó Finalizar
+            const errores = []; // Lista de errores
+            const sintomas = form.querySelector("#inputSintomas"); // Campo de síntomas
+            const signos = form.querySelector("#inputSignos"); // Campo de signos vitales
+            const antecedentes = form.querySelector("#inputAntecedentes"); // Campo de antecedentes
 
-            if (!sintomas || !sintomas.value.trim()) {
-                errores.push("La sintomatología es obligatoria.");
+            if (!sintomas || !sintomas.value.trim()) { // Si faltan los síntomas
+                errores.push("La sintomatología es obligatoria."); // Agrega el error
             }
-            if (!signos || !signos.value.trim()) {
-                errores.push("Los signos vitales son obligatorios.");
+            if (!signos || !signos.value.trim()) { // Si faltan los signos vitales
+                errores.push("Los signos vitales son obligatorios."); // Agrega el error
             }
-            if (!antecedentes || !antecedentes.value.trim()) {
-                errores.push("Los antecedentes son obligatorios.");
+            if (!antecedentes || !antecedentes.value.trim()) { // Si faltan los antecedentes
+                errores.push("Los antecedentes son obligatorios."); // Agrega el error
             }
 
-            const listaAcciones = document.getElementById("listaAccionesConsultorio");
-            const tieneAccionesPrevias = listaAcciones
-                ? listaAcciones.querySelectorAll(".item-receta").length > 0
-                : false;
+            const listaAcciones = document.getElementById("listaAccionesConsultorio"); // Lista de indicaciones en pantalla
+            const tieneAccionesPrevias = listaAcciones // true si ya hay indicaciones
+                ? listaAcciones.querySelectorAll(".item-receta").length > 0 // Cuenta las indicaciones
+                : false; // Si no hay lista, no hay indicaciones
 
-            if (!tieneAccionesPrevias || hayEntradaPendienteConsultorio(form)) {
-                const errInd = validarIndicacionActiva(form);
-                if (errInd) {
-                    errores.push(errInd);
+            if (!tieneAccionesPrevias || hayEntradaPendienteConsultorio(form)) { // Si no hay indicaciones o quedó una escrita
+                const errInd = validarIndicacionActiva(form); // La valida
+                if (errInd) { // Si es inválida
+                    errores.push(errInd); // Agrega el error
                 }
             }
 
-            if (errores.length > 0) {
-                mostrarMensaje(msgConsultorioEl, false, errores.join(" "));
-                return;
+            if (errores.length > 0) { // Si hubo errores
+                mostrarMensaje(msgConsultorioEl, false, errores.join(" ")); // Los muestra todos juntos
+                return; // No envía nada
             }
 
-            await ejecutarConBloqueo(submitter, async function () {
-                const datos = new URLSearchParams(new FormData(form));
-                datos.set("accion", "finalizar");
-                try {
-                    const { data } = await postFormAjax(form.action, datos);
-                    if (!data.exito) {
-                        mostrarMensaje(msgConsultorioEl, false, data.mensaje);
-                        return;
+            await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+                const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+                datos.set("accion", "finalizar"); // Indica la acción
+                try { // Intenta enviar
+                    const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                    if (!data.exito) { // Si el servidor rechazó
+                        mostrarMensaje(msgConsultorioEl, false, data.mensaje); // Muestra su mensaje
+                        return; // Termina
                     }
-                    await cargarVista("index.jsp?vista=consultorio", false);
-                    const msgPost = document.getElementById("mensajeConsultorio");
-                    mostrarMensaje(msgPost, true, data.mensaje);
-                } catch (e) {
-                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                    await cargarVista("index.jsp?vista=consultorio", false); // Recarga la vista del consultorio
+                    const msgPost = document.getElementById("mensajeConsultorio"); // Mensaje de la vista nueva
+                    mostrarMensaje(msgPost, true, data.mensaje); // Muestra el mensaje de éxito
+                } catch (e) { // Si falló la conexión
+                    mostrarMensaje(msgConsultorioEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
                 }
             });
         }
@@ -376,462 +386,462 @@
 
     // ===================== Triage y Otros Módulos =====================
 
-    function validarNombreTriageJS(nombre) {
-        const valor = (nombre || "").trim();
-        if (!valor) {
-            return "El nombre del paciente es obligatorio.";
+    function validarNombreTriageJS(nombre) { // Valida el nombre del paciente (igual que el servidor)
+        const valor = (nombre || "").trim(); // Texto sin espacios en los extremos
+        if (!valor) { // Si está vacío
+            return "El nombre del paciente es obligatorio."; // Error de nombre obligatorio
         }
-        if (valor.length > 120) {
-            return "El nombre del paciente no debe exceder 120 caracteres.";
+        if (valor.length > 120) { // Si es demasiado largo
+            return "El nombre del paciente no debe exceder 120 caracteres."; // Error de largo máximo
         }
-        if (!/^[\p{L}]+(?:(?:\s+|-)[\p{L}]+)*$/u.test(valor)) {
-            return "El nombre no puede contener números ni símbolos.";
+        if (!/^[\p{L}]+(?:(?:\s+|-)[\p{L}]+)*$/u.test(valor)) { // Si tiene números o símbolos
+            return "El nombre no puede contener números ni símbolos."; // Error de caracteres inválidos
         }
-        return null;
+        return null; // Nombre válido
     }
 
-    function validarEdadTriageJS(inputEdad) {
-        if (!inputEdad) {
-            return "La edad del paciente es obligatoria.";
+    function validarEdadTriageJS(inputEdad) { // Valida la edad del paciente
+        if (!inputEdad) { // Si no existe el campo
+            return "La edad del paciente es obligatoria."; // Error de edad obligatoria
         }
-        if (inputEdad.validity && inputEdad.validity.badInput) {
-            return "La edad debe ser un número entero válido (sin letras ni decimales).";
+        if (inputEdad.validity && inputEdad.validity.badInput) { // Si el navegador detectó un valor inválido
+            return "La edad debe ser un número entero válido (sin letras ni decimales)."; // Error de número inválido
         }
-        const valor = (inputEdad.value || "").trim();
-        if (!valor) {
-            return "La edad del paciente es obligatoria.";
+        const valor = (inputEdad.value || "").trim(); // Edad escrita
+        if (!valor) { // Si está vacía
+            return "La edad del paciente es obligatoria."; // Error de edad obligatoria
         }
-        if (!/^-?\d+$/.test(valor)) {
-            return "La edad debe ser un número entero válido (sin letras ni decimales).";
+        if (!/^-?\d+$/.test(valor)) { // Si no es un número entero
+            return "La edad debe ser un número entero válido (sin letras ni decimales)."; // Error de número inválido
         }
-        const edad = parseInt(valor, 10);
-        if (isNaN(edad) || edad < 1 || edad > 120) {
-            return "La edad debe ser un número entero entre 1 y 120 años.";
+        const edad = parseInt(valor, 10); // Convierte la edad a número
+        if (isNaN(edad) || edad < 1 || edad > 120) { // Si está fuera del rango
+            return "La edad debe ser un número entero entre 1 y 120 años."; // Error del rango permitido
         }
-        return null;
+        return null; // Edad válida
     }
 
-    function validarMotivoTriageJS(motivo) {
-        const valor = (motivo || "").trim();
-        if (!valor) {
-            return "El motivo de consulta del paciente es obligatorio.";
+    function validarMotivoTriageJS(motivo) { // Valida el motivo de consulta
+        const valor = (motivo || "").trim(); // Texto sin espacios en los extremos
+        if (!valor) { // Si está vacío
+            return "El motivo de consulta del paciente es obligatorio."; // Error de motivo obligatorio
         }
-        if (valor.length > 120) {
-            return "El motivo de consulta del paciente no debe exceder 120 caracteres.";
+        if (valor.length > 120) { // Si es demasiado largo
+            return "El motivo de consulta del paciente no debe exceder 120 caracteres."; // Error de largo máximo
         }
-        if (!/^[\p{L}]+(?:(?:\s+|-)[\p{L}]+)*$/u.test(valor)) {
-            return "El motivo de consulta no puede contener números ni símbolos.";
+        if (!/^[\p{L}]+(?:(?:\s+|-)[\p{L}]+)*$/u.test(valor)) { // Si tiene números o símbolos
+            return "El motivo de consulta no puede contener números ni símbolos."; // Error de caracteres inválidos
         }
-        return null;
+        return null; // Motivo válido
     }
 
-    function validarFormularioTriageJS(form) {
-        const inputNombre = form.querySelector("#inputNombreTriage");
-        const inputEdad = form.querySelector("#inputEdadTriage");
-        const selectGenero = form.querySelector("#selectGeneroTriage");
-        const inputMotivo = form.querySelector("#inputMotivoTriage");
+    function validarFormularioTriageJS(form) { // Valida todo el formulario de triage
+        const inputNombre = form.querySelector("#inputNombreTriage"); // Campo del nombre
+        const inputEdad = form.querySelector("#inputEdadTriage"); // Campo de la edad
+        const selectGenero = form.querySelector("#selectGeneroTriage"); // Lista de géneros
+        const inputMotivo = form.querySelector("#inputMotivoTriage"); // Campo del motivo
 
-        const errNombre = validarNombreTriageJS(inputNombre ? inputNombre.value : "");
-        if (errNombre) return errNombre;
+        const errNombre = validarNombreTriageJS(inputNombre ? inputNombre.value : ""); // Valida el nombre
+        if (errNombre) return errNombre; // Si es inválido devuelve el error
 
-        const errEdad = validarEdadTriageJS(inputEdad);
-        if (errEdad) return errEdad;
+        const errEdad = validarEdadTriageJS(inputEdad); // Valida la edad
+        if (errEdad) return errEdad; // Si es inválida devuelve el error
 
-        const errMotivo = validarMotivoTriageJS(inputMotivo ? inputMotivo.value : "");
-        if (errMotivo) return errMotivo;
+        const errMotivo = validarMotivoTriageJS(inputMotivo ? inputMotivo.value : ""); // Valida el motivo
+        if (errMotivo) return errMotivo; // Si es inválido devuelve el error
 
-        if (!selectGenero || !selectGenero.value.trim()) {
-            return "El género es obligatorio.";
+        if (!selectGenero || !selectGenero.value.trim()) { // Si no eligió género
+            return "El género es obligatorio."; // Error de género obligatorio
         }
-        if (!inputMotivo || !inputMotivo.value.trim()) {
-            return "El motivo de consulta es obligatorio.";
+        if (!inputMotivo || !inputMotivo.value.trim()) { // Si falta el motivo
+            return "El motivo de consulta es obligatorio."; // Error de motivo obligatorio
         }
-        return null;
+        return null; // Formulario válido
     }
 
-    async function manejarSubmitTriage(form, submitter) {
-        const msgEl = document.getElementById("mensajeTriage");
-        ocultarMensaje(msgEl);
+    async function manejarSubmitTriage(form, submitter) { // Envía el registro o la edición de un paciente
+        const msgEl = document.getElementById("mensajeTriage"); // Mensaje del formulario
+        ocultarMensaje(msgEl); // Oculta el mensaje anterior
 
-        const errValidacion = validarFormularioTriageJS(form);
-        if (errValidacion) {
-            mostrarMensaje(msgEl, false, errValidacion);
-            return;
+        const errValidacion = validarFormularioTriageJS(form); // Valida el formulario
+        if (errValidacion) { // Si es inválido
+            mostrarMensaje(msgEl, false, errValidacion); // Muestra el error
+            return; // No envía nada
         }
 
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                if (!data.exito) {
-                    mostrarMensaje(msgEl, false, data.mensaje);
-                    return;
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                if (!data.exito) { // Si el servidor rechazó
+                    mostrarMensaje(msgEl, false, data.mensaje); // Muestra su mensaje
+                    return; // Termina
                 }
-                const urlLimpia = "index.jsp?vista=triage";
-                await cargarVista(urlLimpia, false);
-                window.history.replaceState({}, "", urlLimpia);
-                mostrarMensaje(document.getElementById("mensajeTriage"), true, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                const urlLimpia = "index.jsp?vista=triage"; // URL de triage sin el parámetro de edición
+                await cargarVista(urlLimpia, false); // Recarga la vista de triage
+                window.history.replaceState({}, "", urlLimpia); // Cambia la URL del navegador
+                mostrarMensaje(document.getElementById("mensajeTriage"), true, data.mensaje); // Muestra el mensaje de éxito
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
-    async function manejarSubmitLlamarTriage(form, submitter) {
-        const msgEl = document.getElementById("mensajeLlamarTriage");
-        ocultarMensaje(msgEl);
+    async function manejarSubmitLlamarTriage(form, submitter) { // Llama al siguiente paciente
+        const msgEl = document.getElementById("mensajeLlamarTriage"); // Mensaje de llamar paciente
+        ocultarMensaje(msgEl); // Oculta el mensaje anterior
 
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                if (!data.exito) {
-                    mostrarMensaje(msgEl, false, data.mensaje);
-                    return;
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                if (!data.exito) { // Si el servidor rechazó
+                    mostrarMensaje(msgEl, false, data.mensaje); // Muestra su mensaje
+                    return; // Termina
                 }
-                await cargarVista("index.jsp?vista=triage", false);
-                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), true, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                await cargarVista("index.jsp?vista=triage", false); // Recarga la vista de triage
+                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), true, data.mensaje); // Muestra el mensaje de éxito
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
-    async function manejarSubmitEliminarTriage(form, submitter) {
-        if (!confirm("¿Eliminar paciente de la cola?")) return;
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                await cargarVista("index.jsp?vista=triage", false);
-                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), !!data.exito, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), false, "No se pudo conectar con el servidor.");
+    async function manejarSubmitEliminarTriage(form, submitter) { // Elimina un paciente de la cola
+        if (!confirm("¿Eliminar paciente de la cola?")) return; // Pide confirmación; si cancela no hace nada
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                await cargarVista("index.jsp?vista=triage", false); // Recarga la vista de triage
+                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), !!data.exito, data.mensaje); // Muestra el mensaje del servidor
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(document.getElementById("mensajeLlamarTriage"), false, "No se pudo conectar con el servidor."); // Muestra error de conexión
             }
         });
     }
 
-    async function manejarSubmitHistorial(form, submitter) {
-        if (!confirm("¿Retirar la consulta del tope para reevaluarla?")) return;
-        const msgEl = document.getElementById("mensajeHistorial");
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                if (!data.exito) {
-                    mostrarMensaje(msgEl, false, data.mensaje);
-                    return;
+    async function manejarSubmitHistorial(form, submitter) { // Retira la consulta del tope del historial
+        if (!confirm("¿Retirar la consulta del tope para reevaluarla?")) return; // Pide confirmación; si cancela no hace nada
+        const msgEl = document.getElementById("mensajeHistorial"); // Mensaje del historial
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                if (!data.exito) { // Si el servidor rechazó
+                    mostrarMensaje(msgEl, false, data.mensaje); // Muestra su mensaje
+                    return; // Termina
                 }
-                await cargarVista("index.jsp?vista=historial", false);
-                mostrarMensaje(document.getElementById("mensajeHistorial"), true, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                await cargarVista("index.jsp?vista=historial", false); // Recarga la vista del historial
+                mostrarMensaje(document.getElementById("mensajeHistorial"), true, data.mensaje); // Muestra el mensaje de éxito
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
-    async function manejarSubmitFarmacia(form, submitter) {
-        const msgEl = document.getElementById("mensajeFarmacia");
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                if (!data.exito) {
-                    mostrarMensaje(msgEl, false, data.mensaje);
-                    return;
+    async function manejarSubmitFarmacia(form, submitter) { // Despacha la receta en farmacia
+        const msgEl = document.getElementById("mensajeFarmacia"); // Mensaje de farmacia
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                if (!data.exito) { // Si el servidor rechazó
+                    mostrarMensaje(msgEl, false, data.mensaje); // Muestra su mensaje
+                    return; // Termina
                 }
-                await cargarVista("index.jsp?vista=farmacia", false);
-                mostrarMensaje(document.getElementById("mensajeFarmacia"), true, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                await cargarVista("index.jsp?vista=farmacia", false); // Recarga la vista de farmacia
+                mostrarMensaje(document.getElementById("mensajeFarmacia"), true, data.mensaje); // Muestra el mensaje de éxito
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(msgEl, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
-    async function actualizarTablaAdmin() {
-        const urlActual = window.location.pathname + window.location.search;
-        const doc = await fetchHtmlDoc(urlActual);
-        const resumenNuevo = doc.getElementById("resumenMedicamentos");
-        const tablaNueva = doc.getElementById("tablaMedicamentos");
-        if (resumenNuevo && document.getElementById("resumenMedicamentos")) {
-            document.getElementById("resumenMedicamentos").innerHTML = resumenNuevo.innerHTML;
+    async function actualizarTablaAdmin() { // Actualiza el resumen y la tabla de administración
+        const urlActual = window.location.pathname + window.location.search; // URL actual (con búsqueda y orden)
+        const doc = await fetchHtmlDoc(urlActual); // Pide la página al servidor
+        const resumenNuevo = doc.getElementById("resumenMedicamentos"); // Resumen nuevo
+        const tablaNueva = doc.getElementById("tablaMedicamentos"); // Tabla nueva
+        if (resumenNuevo && document.getElementById("resumenMedicamentos")) { // Si existen ambos resúmenes
+            document.getElementById("resumenMedicamentos").innerHTML = resumenNuevo.innerHTML; // Reemplaza el resumen
         }
-        if (tablaNueva && document.getElementById("tablaMedicamentos")) {
-            document.getElementById("tablaMedicamentos").innerHTML = tablaNueva.innerHTML;
+        if (tablaNueva && document.getElementById("tablaMedicamentos")) { // Si existen ambas tablas
+            document.getElementById("tablaMedicamentos").innerHTML = tablaNueva.innerHTML; // Reemplaza la tabla
         }
-        syncChrome(doc);
+        syncChrome(doc); // Actualiza encabezado y pie
     }
 
-    async function buscarCatalogoAdmin(url) {
-        const doc = await fetchHtmlDoc(url);
-        const resultadosNuevos = doc.getElementById("resultadosCatalogo");
-        const resultadosActuales = document.getElementById("resultadosCatalogo");
-        if (resultadosNuevos && resultadosActuales) {
-            resultadosActuales.innerHTML = resultadosNuevos.innerHTML;
+    async function buscarCatalogoAdmin(url) { // Busca u ordena el catálogo sin recargar
+        const doc = await fetchHtmlDoc(url); // Pide la página al servidor
+        const resultadosNuevos = doc.getElementById("resultadosCatalogo"); // Resultados nuevos
+        const resultadosActuales = document.getElementById("resultadosCatalogo"); // Resultados actuales
+        if (resultadosNuevos && resultadosActuales) { // Si existen ambos
+            resultadosActuales.innerHTML = resultadosNuevos.innerHTML; // Reemplaza los resultados
         }
 
-        const resumenNuevo = doc.querySelector("#tablaMedicamentos .dato-box[style*='margin-top:10px']");
-        const resumenActual = document.querySelector("#tablaMedicamentos .dato-box[style*='margin-top:10px']");
-        if (resumenActual) {
-            if (resumenNuevo) {
-                resumenActual.innerHTML = resumenNuevo.innerHTML;
-            } else {
-                resumenActual.remove();
+        const resumenNuevo = doc.querySelector("#tablaMedicamentos .dato-box[style*='margin-top:10px']"); // Texto de resultados nuevo
+        const resumenActual = document.querySelector("#tablaMedicamentos .dato-box[style*='margin-top:10px']"); // Texto de resultados actual
+        if (resumenActual) { // Si ya había texto
+            if (resumenNuevo) { // Si hay texto nuevo
+                resumenActual.innerHTML = resumenNuevo.innerHTML; // Lo reemplaza
+            } else { // Si ya no hay búsqueda
+                resumenActual.remove(); // Lo quita
             }
-        } else if (resumenNuevo && resultadosActuales) {
-            resultadosActuales.insertAdjacentHTML("beforebegin", resumenNuevo.outerHTML);
+        } else if (resumenNuevo && resultadosActuales) { // Si no había texto pero ahora sí
+            resultadosActuales.insertAdjacentHTML("beforebegin", resumenNuevo.outerHTML); // Lo agrega antes de los resultados
         }
 
-        const limpiarActual = document.getElementById("limpiarBusqueda");
-        const limpiarNuevo = doc.getElementById("limpiarBusqueda");
-        if (limpiarActual && limpiarNuevo) {
-            limpiarActual.style.display = limpiarNuevo.style.display;
+        const limpiarActual = document.getElementById("limpiarBusqueda"); // Enlace Limpiar actual
+        const limpiarNuevo = doc.getElementById("limpiarBusqueda"); // Enlace Limpiar nuevo
+        if (limpiarActual && limpiarNuevo) { // Si existen ambos
+            limpiarActual.style.display = limpiarNuevo.style.display; // Copia si está visible
         }
     }
 
-    async function manejarSubmitMedicamento(form, submitter) {
-        const mensaje = document.getElementById("mensajeMedicamento");
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                mostrarMensaje(mensaje, !!data.exito, data.mensaje);
+    async function manejarSubmitMedicamento(form, submitter) { // Guarda un medicamento nuevo o editado
+        const mensaje = document.getElementById("mensajeMedicamento"); // Mensaje del formulario
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                mostrarMensaje(mensaje, !!data.exito, data.mensaje); // Muestra el mensaje del servidor
 
-                if (data.exito) {
-                    await actualizarTablaAdmin();
-                    form.querySelector('[name="nombre"]').value = "";
-                    form.querySelector('[name="cantidad"]').value = "0";
-                    form.querySelector('[name="categoria"]').value = "";
-                    form.querySelector('[name="caducidad"]').value = "";
-                    form.querySelector('[name="accion"]').value = "crear";
+                if (data.exito) { // Si salió bien
+                    await actualizarTablaAdmin(); // Actualiza la tabla
+                    form.querySelector('[name="nombre"]').value = ""; // Borra el nombre
+                    form.querySelector('[name="cantidad"]').value = "0"; // Regresa la cantidad a 0
+                    form.querySelector('[name="categoria"]').value = ""; // Borra la categoría
+                    form.querySelector('[name="caducidad"]').value = ""; // Borra la caducidad
+                    form.querySelector('[name="accion"]').value = "crear"; // Regresa el formulario a modo crear
 
-                    const idInput = form.querySelector('[name="id"]');
-                    if (idInput) idInput.remove();
+                    const idInput = form.querySelector('[name="id"]'); // Campo del id (solo existe al editar)
+                    if (idInput) idInput.remove(); // Si existe lo quita
 
-                    const titulo = document.getElementById("tituloFormulario");
-                    if (titulo) titulo.textContent = "Nuevo medicamento";
+                    const titulo = document.getElementById("tituloFormulario"); // Título del formulario
+                    if (titulo) titulo.textContent = "Nuevo medicamento"; // Regresa el título a nuevo
 
-                    const btnGuardar = document.getElementById("botonGuardar");
-                    if (btnGuardar) btnGuardar.textContent = "Guardar medicamento";
+                    const btnGuardar = document.getElementById("botonGuardar"); // Botón de guardar
+                    if (btnGuardar) btnGuardar.textContent = "Guardar medicamento"; // Regresa el texto del botón
 
-                    const cancelar = document.getElementById("cancelarEdicion");
-                    if (cancelar) cancelar.remove();
+                    const cancelar = document.getElementById("cancelarEdicion"); // Botón cancelar edición
+                    if (cancelar) cancelar.remove(); // Si existe lo quita
 
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete("edit");
-                    window.history.replaceState({}, "", url);
+                    const url = new URL(window.location.href); // URL actual
+                    url.searchParams.delete("edit"); // Quita el parámetro de edición
+                    window.history.replaceState({}, "", url); // Cambia la URL del navegador
                 }
-            } catch (e) {
-                mostrarMensaje(mensaje, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(mensaje, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
-    async function manejarSubmitEliminarMedicamento(form, submitter) {
-        if (!confirm("¿Eliminar medicamento?")) return;
-        const mensaje = document.getElementById("mensajeMedicamento");
-        await ejecutarConBloqueo(submitter, async function () {
-            const datos = new URLSearchParams(new FormData(form));
-            try {
-                const { data } = await postFormAjax(form.action, datos);
-                if (data.exito) {
-                    await actualizarTablaAdmin();
+    async function manejarSubmitEliminarMedicamento(form, submitter) { // Elimina un medicamento
+        if (!confirm("¿Eliminar medicamento?")) return; // Pide confirmación; si cancela no hace nada
+        const mensaje = document.getElementById("mensajeMedicamento"); // Mensaje del formulario
+        await ejecutarConBloqueo(submitter, async function () { // Bloquea el botón mientras se envía
+            const datos = new URLSearchParams(new FormData(form)); // Toma los datos del formulario
+            try { // Intenta enviar
+                const { data } = await postFormAjax(form.action, datos); // Envía al servidor
+                if (data.exito) { // Si salió bien
+                    await actualizarTablaAdmin(); // Actualiza la tabla
                 }
-                mostrarMensaje(mensaje, !!data.exito, data.mensaje);
-            } catch (e) {
-                mostrarMensaje(mensaje, false, "No se pudo conectar con el servidor. Intenta más tarde.");
+                mostrarMensaje(mensaje, !!data.exito, data.mensaje); // Muestra el mensaje del servidor
+            } catch (e) { // Si falló la conexión
+                mostrarMensaje(mensaje, false, "No se pudo conectar con el servidor. Intenta más tarde."); // Muestra error de conexión
             }
         });
     }
 
     // ===================== Inicialización y Delegación Global =====================
 
-    function inicializarVista() {
-        actualizarCamposIndicacion();
+    function inicializarVista() { // Prepara la vista recién cargada
+        actualizarCamposIndicacion(); // Muestra los campos de la indicación correcta
     }
 
-    document.addEventListener("click", async function (event) {
-        const btnConsultorio = event.target.closest('#formConsultorio button[name="accion"]');
-        if (btnConsultorio) {
-            ultimoAccionConsultorio = btnConsultorio.value;
-            return;
+    document.addEventListener("click", async function (event) { // Escucha todos los clics de la página
+        const btnConsultorio = event.target.closest('#formConsultorio button[name="accion"]'); // Botón del formulario del consultorio
+        if (btnConsultorio) { // Si se presionó uno
+            ultimoAccionConsultorio = btnConsultorio.value; // Guarda qué botón fue
+            return; // Termina
         }
 
-        const limpiar = event.target.closest("#limpiarBusqueda");
-        if (limpiar) {
-            event.preventDefault();
-            try {
-                await buscarCatalogoAdmin(limpiar.href);
-                const formBuscar = document.getElementById("formBuscarCatalogo");
-                if (formBuscar) {
-                    formBuscar.querySelector('[name="buscar"]').value = "";
+        const limpiar = event.target.closest("#limpiarBusqueda"); // Enlace Limpiar búsqueda
+        if (limpiar) { // Si se presionó
+            event.preventDefault(); // Evita que recargue la página
+            try { // Intenta limpiar
+                await buscarCatalogoAdmin(limpiar.href); // Vuelve a cargar el catálogo sin búsqueda
+                const formBuscar = document.getElementById("formBuscarCatalogo"); // Formulario de búsqueda
+                if (formBuscar) { // Si existe
+                    formBuscar.querySelector('[name="buscar"]').value = ""; // Borra el texto buscado
                 }
-                limpiar.style.display = "none";
-                window.history.pushState({}, "", limpiar.href);
-            } catch (e) {
-                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo limpiar la búsqueda.");
+                limpiar.style.display = "none"; // Oculta el enlace Limpiar
+                window.history.pushState({}, "", limpiar.href); // Cambia la URL del navegador
+            } catch (e) { // Si falló
+                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo limpiar la búsqueda."); // Muestra el error
             }
-            return;
+            return; // Termina
         }
 
-        const enlace = event.target.closest('a[href*="index.jsp"]');
-        if (enlace && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault();
-            try {
-                await cargarVista(enlace.getAttribute("href"), true);
-            } catch (e) {
-                window.location.href = enlace.getAttribute("href");
+        const enlace = event.target.closest('a[href*="index.jsp"]'); // Enlace a otra vista del sistema
+        if (enlace && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { // Si es un clic normal (sin Ctrl, Shift, etc.)
+            event.preventDefault(); // Evita que recargue la página
+            try { // Intenta cargar la vista por AJAX
+                await cargarVista(enlace.getAttribute("href"), true); // Carga la vista nueva
+            } catch (e) { // Si falla
+                window.location.href = enlace.getAttribute("href"); // Abre la página de forma normal
             }
         }
     });
 
-    document.addEventListener("keydown", function (event) {
-        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage");
-        if (!inputEntero) return;
+    document.addEventListener("keydown", function (event) { // Escucha las teclas presionadas
+        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage"); // Campo de cantidad o edad
+        if (!inputEntero) return; // Si no es uno de esos campos no hace nada
 
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
-        const permitidas = [
-            "Backspace", "Delete", "Tab", "Enter", "Escape",
-            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"
+        if (event.ctrlKey || event.metaKey || event.altKey) return; // Permite atajos como Ctrl+C
+        const permitidas = [ // Teclas de control permitidas
+            "Backspace", "Delete", "Tab", "Enter", "Escape", // Borrar, tabulador, Enter y Escape
+            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End" // Flechas, inicio y fin
         ];
-        if (permitidas.indexOf(event.key) !== -1) return;
-        if (!/^\d$/.test(event.key)) {
-            event.preventDefault();
+        if (permitidas.indexOf(event.key) !== -1) return; // Si es una tecla permitida la deja pasar
+        if (!/^\d$/.test(event.key)) { // Si no es un dígito
+            event.preventDefault(); // Bloquea la tecla
         }
     });
 
-    document.addEventListener("paste", function (event) {
-        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage");
-        if (!inputEntero || !event.clipboardData) return;
+    document.addEventListener("paste", function (event) { // Escucha cuando se pega texto
+        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage"); // Campo de cantidad o edad
+        if (!inputEntero || !event.clipboardData) return; // Si no es uno de esos campos no hace nada
 
-        const textoPegado = event.clipboardData.getData("text") || "";
-        if (!/^\d+$/.test(textoPegado.trim())) {
-            event.preventDefault();
+        const textoPegado = event.clipboardData.getData("text") || ""; // Texto pegado
+        if (!/^\d+$/.test(textoPegado.trim())) { // Si no son solo dígitos
+            event.preventDefault(); // Bloquea el pegado
         }
     });
 
-    document.addEventListener("input", function (event) {
-        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage");
-        if (!inputEntero) return;
+    document.addEventListener("input", function (event) { // Escucha cuando cambia el texto de un campo
+        const inputEntero = event.target.closest("#inputCantidad, #inputEdadTriage"); // Campo de cantidad o edad
+        if (!inputEntero) return; // Si no es uno de esos campos no hace nada
 
-        const limpio = inputEntero.value.replace(/\D+/g, "");
-        if (inputEntero.value !== limpio) {
-            inputEntero.value = limpio;
+        const limpio = inputEntero.value.replace(/\D+/g, ""); // Quita todo lo que no sea dígito
+        if (inputEntero.value !== limpio) { // Si había otros caracteres
+            inputEntero.value = limpio; // Deja solo los dígitos
         }
     });
 
-    document.addEventListener("change", async function (event) {
-        if (event.target.matches("#selectTipoIndicacion")) {
-            actualizarCamposIndicacion();
-            return;
+    document.addEventListener("change", async function (event) { // Escucha los cambios en listas desplegables
+        if (event.target.matches("#selectTipoIndicacion")) { // Si cambió el tipo de indicación
+            actualizarCamposIndicacion(); // Muestra los campos correctos
+            return; // Termina
         }
 
-        if (event.target.matches("#selectOrdenFarmacia")) {
-            const url = "index.jsp?vista=farmacia&inv=1&orden=" + encodeURIComponent(event.target.value);
-            try {
-                await cargarVista(url, true);
-            } catch (e) {
-                mostrarMensaje(document.getElementById("mensajeFarmacia"), false, "No se pudo ordenar el inventario.");
+        if (event.target.matches("#selectOrdenFarmacia")) { // Si cambió el orden del inventario de farmacia
+            const url = "index.jsp?vista=farmacia&inv=1&orden=" + encodeURIComponent(event.target.value); // URL con el orden elegido
+            try { // Intenta cargar
+                await cargarVista(url, true); // Carga el inventario ordenado
+            } catch (e) { // Si falló
+                mostrarMensaje(document.getElementById("mensajeFarmacia"), false, "No se pudo ordenar el inventario."); // Muestra el error
             }
-            return;
+            return; // Termina
         }
 
-        const formOrdenAdmin = event.target.closest("#formOrden");
-        if (formOrdenAdmin) {
-            const datos = new URLSearchParams(new FormData(formOrdenAdmin));
-            const formBuscar = document.getElementById("formBuscarCatalogo");
-            if (formBuscar) {
-                const textoBuscar = formBuscar.querySelector('[name="buscar"]').value;
-                if (textoBuscar.trim() !== "") {
-                    datos.set("buscar", textoBuscar);
+        const formOrdenAdmin = event.target.closest("#formOrden"); // Formulario de orden de administración
+        if (formOrdenAdmin) { // Si cambió algo del orden
+            const datos = new URLSearchParams(new FormData(formOrdenAdmin)); // Toma el orden y la dirección
+            const formBuscar = document.getElementById("formBuscarCatalogo"); // Formulario de búsqueda
+            if (formBuscar) { // Si existe
+                const textoBuscar = formBuscar.querySelector('[name="buscar"]').value; // Texto buscado
+                if (textoBuscar.trim() !== "") { // Si hay texto
+                    datos.set("buscar", textoBuscar); // Lo agrega a la URL
                 }
             }
-            const url = formOrdenAdmin.action + "?" + datos.toString();
-            try {
-                await buscarCatalogoAdmin(url);
-                window.history.pushState({}, "", url);
-            } catch (e) {
-                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo cambiar el orden.");
+            const url = formOrdenAdmin.action + "?" + datos.toString(); // URL con orden y búsqueda
+            try { // Intenta cargar
+                await buscarCatalogoAdmin(url); // Carga el catálogo ordenado
+                window.history.pushState({}, "", url); // Cambia la URL del navegador
+            } catch (e) { // Si falló
+                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo cambiar el orden."); // Muestra el error
             }
         }
     });
 
-    document.addEventListener("submit", async function (event) {
-        const form = event.target;
+    document.addEventListener("submit", async function (event) { // Escucha el envío de todos los formularios
+        const form = event.target; // Formulario enviado
 
-        if (form.matches("#formConsultorio")) {
-            event.preventDefault();
-            await manejarSubmitConsultorio(form, event.submitter);
-            return;
+        if (form.matches("#formConsultorio")) { // Si es el del consultorio
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitConsultorio(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formTriage")) {
-            event.preventDefault();
-            await manejarSubmitTriage(form, event.submitter);
-            return;
+        if (form.matches("#formTriage")) { // Si es el de triage
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitTriage(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches(".formEliminarTriage")) {
-            event.preventDefault();
-            await manejarSubmitEliminarTriage(form, event.submitter);
-            return;
+        if (form.matches(".formEliminarTriage")) { // Si es eliminar paciente
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitEliminarTriage(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formLlamarSiguiente")) {
-            event.preventDefault();
-            await manejarSubmitLlamarTriage(form, event.submitter);
-            return;
+        if (form.matches("#formLlamarSiguiente")) { // Si es llamar paciente
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitLlamarTriage(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formRetirarHistorial")) {
-            event.preventDefault();
-            await manejarSubmitHistorial(form, event.submitter);
-            return;
+        if (form.matches("#formRetirarHistorial")) { // Si es retirar del historial
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitHistorial(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formDespacharReceta")) {
-            event.preventDefault();
-            await manejarSubmitFarmacia(form, event.submitter);
-            return;
+        if (form.matches("#formDespacharReceta")) { // Si es despachar receta
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitFarmacia(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formMedicamento")) {
-            event.preventDefault();
-            await manejarSubmitMedicamento(form, event.submitter);
-            return;
+        if (form.matches("#formMedicamento")) { // Si es guardar medicamento
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitMedicamento(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches(".formEliminarMedicamento")) {
-            event.preventDefault();
-            await manejarSubmitEliminarMedicamento(form, event.submitter);
-            return;
+        if (form.matches(".formEliminarMedicamento")) { // Si es eliminar medicamento
+            event.preventDefault(); // Evita que recargue la página
+            await manejarSubmitEliminarMedicamento(form, event.submitter); // Lo maneja por AJAX
+            return; // Termina
         }
 
-        if (form.matches("#formBuscarCatalogo")) {
-            event.preventDefault();
-            const datos = new URLSearchParams(new FormData(form));
-            const formOrden = document.getElementById("formOrden");
-            if (formOrden) {
-                const ordenVal = formOrden.querySelector('[name="orden"]').value;
-                const dirVal = formOrden.querySelector('[name="dir"]').value;
-                if (ordenVal) datos.set("orden", ordenVal);
-                if (dirVal) datos.set("dir", dirVal);
+        if (form.matches("#formBuscarCatalogo")) { // Si es buscar en el catálogo
+            event.preventDefault(); // Evita que recargue la página
+            const datos = new URLSearchParams(new FormData(form)); // Toma el texto buscado
+            const formOrden = document.getElementById("formOrden"); // Formulario de orden
+            if (formOrden) { // Si existe
+                const ordenVal = formOrden.querySelector('[name="orden"]').value; // Orden elegido
+                const dirVal = formOrden.querySelector('[name="dir"]').value; // Dirección elegida
+                if (ordenVal) datos.set("orden", ordenVal); // Agrega el orden
+                if (dirVal) datos.set("dir", dirVal); // Agrega la dirección
             }
-            const url = form.action + "?" + datos.toString();
-            try {
-                await buscarCatalogoAdmin(url);
-                window.history.pushState({}, "", url);
-            } catch (e) {
-                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo realizar la búsqueda.");
+            const url = form.action + "?" + datos.toString(); // URL con búsqueda y orden
+            try { // Intenta buscar
+                await buscarCatalogoAdmin(url); // Carga los resultados
+                window.history.pushState({}, "", url); // Cambia la URL del navegador
+            } catch (e) { // Si falló
+                mostrarMensaje(document.getElementById("mensajeMedicamento"), false, "No se pudo realizar la búsqueda."); // Muestra el error
             }
         }
     });
 
-    window.addEventListener("popstate", function () {
-        cargarVista(window.location.href, false).catch(function () {});
+    window.addEventListener("popstate", function () { // Cuando se usan los botones atrás/adelante
+        cargarVista(window.location.href, false).catch(function () {}); // Carga la vista de esa URL
     });
 
-    document.addEventListener("DOMContentLoaded", function () {
-        inicializarVista();
+    document.addEventListener("DOMContentLoaded", function () { // Cuando la página termina de cargar
+        inicializarVista(); // Prepara la vista
     });
-})();
+})(); // Ejecuta la función de inmediato

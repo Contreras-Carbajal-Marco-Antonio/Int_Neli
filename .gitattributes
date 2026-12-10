@@ -1,0 +1,3 @@
+# Los scripts del servidor deben quedarse con saltos de línea de Linux
+*.sh text eol=lf
+deploy/*.conf text eol=lf

@@ -408,22 +408,45 @@ select, textarea { /* Listas desplegables y áreas de texto */
     border-color: #fecaca; /* Borde rojo claro */
 }
 
-.mensaje-error {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #dc2626;
-    padding: 10px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    margin-bottom: 15px;
+.mensaje-error { /* Caja de mensaje de error */
+    background: #fef2f2; /* Fondo rojo claro */
+    border: 1px solid #fecaca; /* Borde rojo claro */
+    color: #dc2626; /* Texto rojo */
+    padding: 10px 12px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    font-size: 13px; /* Letra pequeña */
+    margin-bottom: 15px; /* Separación inferior */
 }
 
-.mensaje-exito {
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    color: #15803d;
-    padding: 10px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    margin-bottom: 15px;
+.mensaje-exito { /* Caja de mensaje de éxito */
+    background: #f0fdf4; /* Fondo verde claro */
+    border: 1px solid #bbf7d0; /* Borde verde claro */
+    color: #15803d; /* Texto verde */
+    padding: 10px 12px; /* Relleno interno */
+    border-radius: 6px; /* Esquinas redondeadas */
+    font-size: 13px; /* Letra pequeña */
+    margin-bottom: 15px; /* Separación inferior */
 }
+/* ===================== Login y sesión ===================== */
+.sesion-usuario { /* Rol actual y botón de salir en la barra superior */
+    display: flex; /* Acomoda los hijos en fila */
+    align-items: center; /* Centra verticalmente */
+    gap: 10px; /* Espacio entre el rol y el botón */
+}
+.btn-salir { /* Botón para cerrar sesión */
+    background: transparent; /* Sin fondo */
+    color: white; /* Texto blanco */
+    border: 1px solid rgba(255,255,255,0.6); /* Borde blanco semitransparente */
+    padding: 6px 12px; /* Relleno interno */
+}
+.btn-salir:hover { background: rgba(255,255,255,0.15); } /* Al pasar el mouse se aclara el fondo */
+.login-contenedor { /* Centra la tarjeta del login */
+    display: flex; /* Acomoda los hijos en fila */
+    justify-content: center; /* Centra horizontalmente */
+    padding: 60px 20px; /* Separación arriba/abajo y a los lados */
+}
+.login-tarjeta { width: 100%; max-width: 420px; } /* Tarjeta del login: ancho máximo de 420px */
+.login-tarjeta h2 { margin-bottom: 4px; } /* Título del login con poca separación */
+.login-form label { display: block; margin-top: 15px; } /* Etiquetas del login en su propia línea */
+.login-form select, .login-form input { width: 100%; } /* Lista y campo del login a todo lo ancho */
+.login-boton { width: 100%; margin-top: 20px; padding: 10px; } /* Botón Entrar a todo lo ancho */

@@ -9,8 +9,8 @@ import mx.edu.utez.int_nelida.Adicionales.Lista; // Estructura lista enlazada
 import mx.edu.utez.int_nelida.Adicionales.Medicamento; // Modelo de medicamento
 
 import java.io.IOException; // Excepción de entrada/salida
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
+import java.time.LocalDate; // Fecha sin hora
+import java.time.format.DateTimeParseException; // Error al leer una fecha inválida
 
 @WebServlet(name = "MedicamentoServlet", urlPatterns = "/medicamento") // Atiende las peticiones a /medicamento
 public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de medicamentos
@@ -24,7 +24,7 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         String accion = request.getParameter("accion"); // Lee la acción enviada por el formulario
         if (accion == null) accion = ""; // Evita null para el switch
                 
-        String error = null;
+        String error = null; // Mensaje de error (null si todo sale bien)
 
         switch (accion) { // Decide qué hacer según la acción
             case "crear": // Alta de medicamento
@@ -37,29 +37,29 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
                 error = eliminar(request); // Elimina el medicamento
                 break; // Sale del switch
             default: // Acción desconocida
-                error = "La acción solicitada no es válida.";
+                error = "La acción solicitada no es válida."; // Mensaje de acción inválida
                 break; // No hace nada
         }
 
         // Comprobar si la petición viene de Fetch API.
-        if (SigouamStore.esAjax(request)) {
-            if (error != null) {
-                SigouamStore.responderJson(response, false, error);
-            } else {
-                String okMsg = "eliminar".equals(accion)
-                        ? "Medicamento eliminado correctamente."
-                        : "Medicamento guardado correctamente.";
-                SigouamStore.responderJson(response, true, okMsg);
+        if (SigouamStore.esAjax(request)) { // Si la petición vino por AJAX
+            if (error != null) { // Si hubo error
+                SigouamStore.responderJson(response, false, error); // Responde JSON con el error (400)
+            } else { // Si salió bien
+                String okMsg = "eliminar".equals(accion) // Elige el mensaje según la acción
+                        ? "Medicamento eliminado correctamente." // Mensaje al eliminar
+                        : "Medicamento guardado correctamente."; // Mensaje al crear o actualizar
+                SigouamStore.responderJson(response, true, okMsg); // Responde JSON con el mensaje de éxito
             }
-            return;
+            return; // Termina sin redirigir
         }
 
         // Si no es AJAX, conservar el comportamiento anterior.
-        if (error != null) {
-            request.getSession().setAttribute("errorMedicamento", error);
+        if (error != null) { // Si hubo error
+            request.getSession().setAttribute("errorMedicamento", error); // Lo guarda en la sesión para mostrarlo en la vista
         }
-        response.sendRedirect(
-                request.getContextPath() + "/index.jsp?vista=admin"
+        response.sendRedirect( // Regresa a la vista
+                request.getContextPath() + "/index.jsp?vista=admin" // de administración
         );
     }
 
@@ -69,23 +69,23 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         String caducidad = trim(request.getParameter("caducidad")); // Lee la caducidad
         String cantidadTexto = trim(request.getParameter("cantidad")); // Lee la cantidad
 
-        String error = validarDatos(nombre, categoria, caducidad, cantidadTexto);
+        String error = validarDatos(nombre, categoria, caducidad, cantidadTexto); // Valida los datos del formulario
 
-        if (error != null) return error;
+        if (error != null) return error; // Si hay error lo devuelve
 
-        int cantidad = Integer.parseInt(cantidadTexto);
+        int cantidad = Integer.parseInt(cantidadTexto); // Convierte la cantidad a número
 
-        int id = SigouamStore.nextId(
-                getServletContext(), SigouamStore.SEQ_MEDICAMENTO
+        int id = SigouamStore.nextId( // Genera el id del medicamento nuevo
+                getServletContext(), SigouamStore.SEQ_MEDICAMENTO // con el contador de medicamentos
         );
 
-        Medicamento m = new Medicamento(
-                id, nombre, cantidad, categoria, caducidad
+        Medicamento m = new Medicamento( // Crea el medicamento
+                id, nombre, cantidad, categoria, caducidad // con los datos del formulario
         );
 
-        SigouamStore.medicamentos(getServletContext()).agregar(m);
+        SigouamStore.medicamentos(getServletContext()).agregar(m); // Lo agrega al final del catálogo
 
-        return null;
+        return null; // Sin error
     }
 
     private String actualizar(HttpServletRequest request) { // Modifica un medicamento existente
@@ -101,76 +101,76 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         String caducidad = trim(request.getParameter("caducidad")); // Lee la nueva caducidad
         String cantidadTexto = trim(request.getParameter("cantidad")); // Lee la cantidad (o conserva la actual)
 
-        String error = validarDatos(nombre, categoria, caducidad, cantidadTexto);
+        String error = validarDatos(nombre, categoria, caducidad, cantidadTexto); // Valida los datos del formulario
 
-        if (error != null) return error;
+        if (error != null) return error; // Si hay error lo devuelve
 
-        int cantidad = Integer.parseInt(cantidadTexto);
+        int cantidad = Integer.parseInt(cantidadTexto); // Convierte la cantidad a número
 
-        m.setNombre(nombre);
-        m.setCategoria(categoria);
-        m.setCaducidad(caducidad);
-        m.setCantidad(cantidad);
+        m.setNombre(nombre); // Actualiza el nombre
+        m.setCategoria(categoria); // Actualiza la categoría
+        m.setCaducidad(caducidad); // Actualiza la caducidad
+        m.setCantidad(cantidad); // Actualiza la cantidad
 
-        lista.reemplazar(idx, m);
+        lista.reemplazar(idx, m); // Reemplaza el medicamento en su posición
 
-        return null;
+        return null; // Sin error
     }
 
-    private String validarDatos(String nombre, String categoria,
-                                String caducidad, String cantidadTexto) {
+    private String validarDatos(String nombre, String categoria, // Valida los datos de un medicamento
+                                String caducidad, String cantidadTexto) { // Recibe caducidad y cantidad en texto
 
         // Validar nombre.
-        if (nombre.isEmpty()) {
-            return "El nombre del medicamento es obligatorio.";
+        if (nombre.isEmpty()) { // Si el nombre está vacío
+            return "El nombre del medicamento es obligatorio."; // Mensaje de nombre obligatorio
         }
 
-        if (nombre.matches(".*\\d.*")) {
-            return "El nombre del medicamento no debe contener números.";
+        if (nombre.matches(".*\\d.*")) { // Si el nombre tiene números
+            return "El nombre del medicamento no debe contener números."; // Mensaje de nombre inválido
         }
 
         // Validar categoría.
-        if (categoria.isEmpty()) {
-            return "La categoría del medicamento es obligatoria.";
+        if (categoria.isEmpty()) { // Si la categoría está vacía
+            return "La categoría del medicamento es obligatoria."; // Mensaje de categoría obligatoria
         }
 
-        if (categoria.matches(".*\\d.*")) {
-            return "La categoría no debe contener números.";
+        if (categoria.matches(".*\\d.*")) { // Si la categoría tiene números
+            return "La categoría no debe contener números."; // Mensaje de categoría inválida
         }
 
         // Validar fecha de caducidad.
-        if (caducidad.isEmpty()) {
-            return "La fecha de caducidad es obligatoria.";
+        if (caducidad.isEmpty()) { // Si la caducidad está vacía
+            return "La fecha de caducidad es obligatoria."; // Mensaje de caducidad obligatoria
         }
 
-        try {
-            LocalDate fecha = LocalDate.parse(caducidad);
+        try { // Intenta leer la fecha
+            LocalDate fecha = LocalDate.parse(caducidad); // Convierte el texto AAAA-MM-DD a fecha
 
-            if (fecha.isBefore(LocalDate.now())) {
-                return "La fecha de caducidad no puede ser anterior a la fecha actual.";
+            if (fecha.isBefore(LocalDate.now())) { // Si la fecha ya pasó
+                return "La fecha de caducidad no puede ser anterior a la fecha actual."; // Mensaje de medicamento caducado
             }
 
-        } catch (DateTimeParseException e) {
-            return "La fecha de caducidad no tiene un formato válido.";
+        } catch (DateTimeParseException e) { // Si la fecha no es válida
+            return "La fecha de caducidad no tiene un formato válido."; // Mensaje de formato inválido
         }
 
         // Validar cantidad.
-        if (cantidadTexto.isEmpty()) {
-            return "La cantidad es obligatoria.";
+        if (cantidadTexto.isEmpty()) { // Si la cantidad está vacía
+            return "La cantidad es obligatoria."; // Mensaje de cantidad obligatoria
         }
 
-        try {
-            int cantidad = Integer.parseInt(cantidadTexto);
+        try { // Intenta leer la cantidad
+            int cantidad = Integer.parseInt(cantidadTexto); // Convierte el texto a número
 
-            if (cantidad < 0) {
-                return "La cantidad debe ser mayor o igual a 0.";
+            if (cantidad < 0) { // Si es negativa
+                return "La cantidad debe ser mayor o igual a 0."; // Mensaje de cantidad inválida
             }
 
-        } catch (NumberFormatException e) {
-            return "La cantidad debe ser un número entero mayor o igual a 0.";
+        } catch (NumberFormatException e) { // Si no es un número entero
+            return "La cantidad debe ser un número entero mayor o igual a 0."; // Mensaje de cantidad inválida
         }
 
-        return null;
+        return null; // Todos los datos son válidos
     }
 
     private String eliminar(HttpServletRequest request) { // Elimina un medicamento del catálogo
@@ -178,9 +178,9 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         int idx = SigouamStore.indiceMedicamento(getServletContext(), id); // Busca su posición
         if (idx >= 0) { // Si existe
             SigouamStore.medicamentos(getServletContext()).eliminarEn(idx); // Lo elimina de la lista
-            return null;
+            return null; // Sin error: se eliminó
         }
-        return "No se encontró el medicamento a eliminar.";
+        return "No se encontró el medicamento a eliminar."; // No se encontró el medicamento
     }
 
     private static String trim(String v) { // Limpia un texto evitando null

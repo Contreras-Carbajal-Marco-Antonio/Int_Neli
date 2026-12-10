@@ -118,25 +118,25 @@ public class Consulta { // Representa una consulta médica de un paciente
     }
 
     /** Devuelve los diagnósticos registrados en las acciones clínicas (o la impresión previa si existiera). */
-    public String getDiagnosticoResumen() {
-        if (acciones != null) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < acciones.tamanio(); i++) {
-                AccionClinica a = acciones.obtener(i);
-                if (a != null && "diagnostico".equalsIgnoreCase(a.getTipo())
-                        && a.getDescripcion() != null && !a.getDescripcion().trim().isEmpty()) {
-                    if (sb.length() > 0) sb.append(" · ");
-                    sb.append(a.getDescripcion().trim());
+    public String getDiagnosticoResumen() { // Devuelve los diagnósticos de la consulta en un texto
+        if (acciones != null) { // Si la consulta tiene indicaciones
+            StringBuilder sb = new StringBuilder(); // Texto donde se juntan los diagnósticos
+            for (int i = 0; i < acciones.tamanio(); i++) { // Recorre las indicaciones
+                AccionClinica a = acciones.obtener(i); // Indicación actual
+                if (a != null && "diagnostico".equalsIgnoreCase(a.getTipo()) // Si es un diagnóstico
+                        && a.getDescripcion() != null && !a.getDescripcion().trim().isEmpty()) { // y tiene texto
+                    if (sb.length() > 0) sb.append(" · "); // Separa con un punto si ya hay otro
+                    sb.append(a.getDescripcion().trim()); // Agrega el diagnóstico
                 }
             }
-            if (sb.length() > 0) {
-                return sb.toString();
+            if (sb.length() > 0) { // Si encontró diagnósticos
+                return sb.toString(); // Los devuelve
             }
         }
-        if (impresionDiagnostica != null && !impresionDiagnostica.trim().isEmpty()) {
-            return impresionDiagnostica.trim();
+        if (impresionDiagnostica != null && !impresionDiagnostica.trim().isEmpty()) { // Si no, usa la impresión diagnóstica escrita
+            return impresionDiagnostica.trim(); // La devuelve sin espacios extra
         }
-        return "Sin diagnóstico";
+        return "Sin diagnóstico"; // Si no hay nada, texto por defecto
     }
 
     @Override // Sobrescribe el método de Object
