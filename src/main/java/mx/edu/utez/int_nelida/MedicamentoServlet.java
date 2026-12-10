@@ -9,7 +9,6 @@ import mx.edu.utez.int_nelida.Adicionales.Lista; // Estructura lista enlazada
 import mx.edu.utez.int_nelida.Adicionales.Medicamento; // Modelo de medicamento
 
 import java.io.IOException; // Excepción de entrada/salida
-import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
@@ -35,7 +34,7 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
                 error = actualizar(request); // Actualiza el medicamento
                 break; // Sale del switch
             case "eliminar": // Baja de medicamento
-                eliminar(request); // Elimina el medicamento
+                error = eliminar(request); // Elimina el medicamento
                 break; // Sale del switch
             default: // Acción desconocida
                 error = "La acción solicitada no es válida.";
@@ -43,35 +42,25 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         }
 
         // Comprobar si la petición viene de Fetch API.
-                boolean esAjax = "XMLHttpRequest".equals(
-                        request.getHeader("X-Requested-With")
-                );
-
-        // Si es AJAX, responder con JSON.
-                if (esAjax) {
-                    response.setContentType("application/json");
-                    response.setCharacterEncoding("UTF-8");
-
-                    PrintWriter out = response.getWriter();
-
-                    if (error != null) {
-                        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                        out.print("{\"exito\":false,\"mensaje\":\"" + error + "\"}");
-                    } else {
-                        out.print("{\"exito\":true,\"mensaje\":\"Operación realizada correctamente.\"}");
-                    }
-
-                    out.flush();
-                    return;
-                }
+        if (SigouamStore.esAjax(request)) {
+            if (error != null) {
+                SigouamStore.responderJson(response, false, error);
+            } else {
+                String okMsg = "eliminar".equals(accion)
+                        ? "Medicamento eliminado correctamente."
+                        : "Medicamento guardado correctamente.";
+                SigouamStore.responderJson(response, true, okMsg);
+            }
+            return;
+        }
 
         // Si no es AJAX, conservar el comportamiento anterior.
-                if (error != null) {
-                    request.getSession().setAttribute("errorMedicamento", error);
-                }
-                response.sendRedirect(
-                        request.getContextPath() + "/index.jsp?vista=admin"
-                );
+        if (error != null) {
+            request.getSession().setAttribute("errorMedicamento", error);
+        }
+        response.sendRedirect(
+                request.getContextPath() + "/index.jsp?vista=admin"
+        );
     }
 
     private String crear(HttpServletRequest request) { // Agrega un medicamento al catálogo
@@ -184,12 +173,14 @@ public class MedicamentoServlet extends HttpServlet { // Servlet del CRUD de med
         return null;
     }
 
-    private void eliminar(HttpServletRequest request) { // Elimina un medicamento del catálogo
+    private String eliminar(HttpServletRequest request) { // Elimina un medicamento del catálogo
         int id = parseInt(request.getParameter("id"), -1); // Lee el id (-1 si no es válido)
         int idx = SigouamStore.indiceMedicamento(getServletContext(), id); // Busca su posición
         if (idx >= 0) { // Si existe
             SigouamStore.medicamentos(getServletContext()).eliminarEn(idx); // Lo elimina de la lista
+            return null;
         }
+        return "No se encontró el medicamento a eliminar.";
     }
 
     private static String trim(String v) { // Limpia un texto evitando null

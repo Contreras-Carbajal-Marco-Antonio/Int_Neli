@@ -16,14 +16,35 @@ public class HistorialServlet extends HttpServlet { // Servlet que maneja el his
     @Override // Sobrescribe el método de HttpServlet
     protected void doPost(HttpServletRequest request, HttpServletResponse response) // Atiende peticiones POST
             throws ServletException, IOException { // Puede lanzar estas excepciones
+        request.setCharacterEncoding("UTF-8");
         SigouamStore.inicializar(getServletContext()); // Asegura que las estructuras existan
         String accion = request.getParameter("accion"); // Lee la acción enviada por el formulario
         Pila<Consulta> historial = SigouamStore.historial(getServletContext()); // Obtiene la pila de historial
 
-        if ("pop".equals(accion) && !historial.isEmpty()) { // Si se pidió "pop" y hay consultas
-            // Retira del tope para reevaluar
-            Consulta c = historial.pop(); // Saca la consulta más reciente
-            request.getSession().setAttribute("consultaReevaluar", c); // La guarda en sesión para mostrarla
+        String error = null;
+        String mensajeExito = "Consulta retirada del historial.";
+
+        synchronized (SigouamStore.obtenerLock(getServletContext())) {
+            if ("pop".equals(accion)) {
+                if (historial.isEmpty()) {
+                    error = "No hay consultas en el historial para retirar.";
+                } else {
+                    Consulta c = historial.pop();
+                    request.getSession().setAttribute("consultaReevaluar", c);
+                    mensajeExito = "Consulta #" + c.getId() + " retirada del historial.";
+                }
+            } else {
+                error = "La acción solicitada no es válida.";
+            }
+        }
+
+        if (SigouamStore.esAjax(request)) {
+            if (error != null) {
+                SigouamStore.responderJson(response, false, error);
+            } else {
+                SigouamStore.responderJson(response, true, mensajeExito);
+            }
+            return;
         }
 
         response.sendRedirect(request.getContextPath() + "/index.jsp?vista=historial"); // Regresa a la vista de historial

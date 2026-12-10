@@ -10,9 +10,17 @@ import mx.edu.utez.int_nelida.Adicionales.Consulta; // Modelo de consulta
 import mx.edu.utez.int_nelida.Adicionales.Paciente; // Modelo de paciente
 
 import java.io.IOException; // Excepción de entrada/salida
+import java.util.regex.Pattern;
 
 @WebServlet(name = "TriageServlet", urlPatterns = "/triage") // Atiende las peticiones a /triage
 public class TriageServlet extends HttpServlet { // Servlet que maneja la cola de triage
+
+    public static final int EDAD_MINIMA = 1;
+    public static final int EDAD_MAXIMA = 120;
+    public static final int NOMBRE_MAX_LONGITUD = 120;
+
+    private static final Pattern PATRON_NOMBRE = Pattern.compile("^[\\p{L}]+(?:(?:\\s+|-)[\\p{L}]+)*$");
+    private static final Pattern PATRON_ENTERO = Pattern.compile("^-?\\d+$");
 
     @Override // Sobrescribe el método de HttpServlet
     protected void doPost(HttpServletRequest request, HttpServletResponse response) // Atiende peticiones POST
@@ -20,98 +28,216 @@ public class TriageServlet extends HttpServlet { // Servlet que maneja la cola d
         request.setCharacterEncoding("UTF-8"); // Lee los parámetros con acentos correctamente
         SigouamStore.inicializar(getServletContext()); // Asegura que las estructuras existan
 
-        String accion = request.getParameter("accion"); // Lee la acción enviada por el formulario
-        if (accion == null) accion = ""; // Evita null para el switch
+        String accion = trim(request.getParameter("accion")); // Lee la acción enviada por el formulario
+        String error = null;
+        int errorStatus = HttpServletResponse.SC_BAD_REQUEST;
+        String mensajeExito = "Operación realizada correctamente.";
 
-        switch (accion) { // Decide qué hacer según la acción
-            case "registrar": // Alta de paciente
-                registrar(request); // Registra al paciente en la cola
-                break; // Sale del switch
-            case "actualizar": // Edición de paciente
-                actualizar(request); // Actualiza sus datos
-                break; // Sale del switch
-            case "eliminar": // Baja de paciente
-                eliminar(request); // Lo quita de la cola
-                break; // Sale del switch
-            case "llamar": // Llamar al siguiente paciente
-                llamar(request); // Lo pasa a consultorio
-                break; // Sale del switch
-            default: // Acción desconocida
-                break; // No hace nada
+        synchronized (SigouamStore.obtenerLock(getServletContext())) {
+            switch (accion) { // Decide qué hacer según la acción
+                case "registrar": // Alta de paciente
+                    error = registrar(request);
+                    mensajeExito = "Paciente registrado en la cola de triage.";
+                    break;
+                case "actualizar": // Edición de paciente
+                    error = actualizar(request);
+                    mensajeExito = "Datos del paciente actualizados.";
+                    break;
+                case "eliminar": // Baja de paciente
+                    error = eliminar(request);
+                    mensajeExito = "Paciente eliminado de la cola.";
+                    break;
+                case "llamar": // Llamar al siguiente paciente
+                    ResultadoLlamado res = llamar(request);
+                    error = res.error;
+                    if (res.esConflicto) {
+                        errorStatus = HttpServletResponse.SC_CONFLICT;
+                    }
+                    mensajeExito = res.mensaje;
+                    break;
+                default: // Acción desconocida
+                    error = "La acción solicitada no es válida.";
+                    break;
+            }
         }
 
+        if (SigouamStore.esAjax(request)) {
+            if (error != null) {
+                SigouamStore.responderJson(response, errorStatus, false, error);
+            } else {
+                SigouamStore.responderJson(response, HttpServletResponse.SC_OK, true, mensajeExito);
+            }
+            return;
+        }
+
+        if (error != null) {
+            String attr = "llamar".equals(accion) ? "errorLlamarTriage" : "errorTriage";
+            request.getSession().setAttribute(attr, error);
+        }
         response.sendRedirect(request.getContextPath() + "/index.jsp?vista=triage"); // Regresa a la vista de triage
     }
 
-    private void registrar(HttpServletRequest request) { // Agrega un paciente a la cola de triage
-        String nombre = trim(request.getParameter("nombre")); // Lee nombre o CURP
-        String genero = trim(request.getParameter("genero")); // Lee el género
-        String motivo = trim(request.getParameter("motivo")); // Lee el motivo de visita
-        int edad = parseInt(request.getParameter("edad"), 0); // Lee la edad (por defecto 0)
-        int prioridad = parseInt(request.getParameter("prioridad"), 2); // Lee la prioridad (por defecto Media)
+    private String registrar(HttpServletRequest request) { // Agrega un paciente a la cola de triage
+        String nombre = trim(request.getParameter("nombre"));
+        String genero = trim(request.getParameter("genero"));
+        String motivo = trim(request.getParameter("motivo"));
+        String edadTexto = trim(request.getParameter("edad"));
+        int prioridad = parseInt(request.getParameter("prioridad"), 2);
 
-        if (nombre.isEmpty() || edad <= 0) return; // Valida nombre y edad
+        String errNombre = validarNombre(nombre);
+        if (errNombre != null) return errNombre;
 
-        int id = SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_PACIENTE); // Genera id nuevo
-        Paciente p = new Paciente(id, nombre, edad, genero, motivo, prioridad); // Crea el paciente
-        SigouamStore.colaTriage(getServletContext()).agregar(p); // Lo inserta en la cola según prioridad
+        String errEdad = validarEdad(edadTexto);
+        if (errEdad != null) return errEdad;
+        int edad = Integer.parseInt(edadTexto);
+
+        if (genero.isEmpty()) return "El género es obligatorio.";
+        if (motivo.isEmpty()) return "El motivo de consulta es obligatorio.";
+        if (prioridad < 1 || prioridad > 3) prioridad = 2;
+
+        int id = SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_PACIENTE);
+        Paciente p = new Paciente(id, nombre, edad, genero, motivo, prioridad);
+        SigouamStore.colaTriage(getServletContext()).agregar(p);
+        return null;
     }
 
-    private void actualizar(HttpServletRequest request) { // Modifica los datos de un paciente en espera
-        int id = parseInt(request.getParameter("id"), -1); // Lee el id (-1 si no es válido)
-        if (id < 0) return; // Id inválido: no hace nada
+    private String actualizar(HttpServletRequest request) { // Modifica los datos de un paciente en espera
+        int id = parseInt(request.getParameter("id"), -1);
+        if (id < 0) return "Identificador de paciente no válido.";
 
-        ColaPrioridad cola = SigouamStore.colaTriage(getServletContext()); // Obtiene la cola de triage
-        Paciente existente = cola.buscarPorId(id); // Busca al paciente
-        if (existente == null) return; // Si no existe, no hace nada
+        ColaPrioridad cola = SigouamStore.colaTriage(getServletContext());
+        Paciente existente = cola.buscarPorId(id);
+        if (existente == null) return "No se encontró el paciente que deseas actualizar.";
 
-        String nombre = trim(request.getParameter("nombre")); // Lee el nuevo nombre
-        String genero = trim(request.getParameter("genero")); // Lee el nuevo género
-        String motivo = trim(request.getParameter("motivo")); // Lee el nuevo motivo
-        int edad = parseInt(request.getParameter("edad"), existente.getEdad()); // Lee la edad (o conserva la actual)
-        int prioridad = parseInt(request.getParameter("prioridad"), existente.getPrioridad()); // Lee la prioridad (o conserva la actual)
+        String nombre = trim(request.getParameter("nombre"));
+        String genero = trim(request.getParameter("genero"));
+        String motivo = trim(request.getParameter("motivo"));
+        String edadTexto = trim(request.getParameter("edad"));
+        int prioridad = parseInt(request.getParameter("prioridad"), existente.getPrioridad());
 
-        existente.setNombre_o_curp(nombre.isEmpty() ? existente.getNombre_o_curp() : nombre); // Cambia el nombre si se envió
-        existente.setGenero(genero.isEmpty() ? existente.getGenero() : genero); // Cambia el género si se envió
-        existente.setMotivo(motivo.isEmpty() ? existente.getMotivo() : motivo); // Cambia el motivo si se envió
-        existente.setEdad(edad); // Actualiza la edad
-        existente.setPrioridad(prioridad); // Actualiza la prioridad
-        cola.actualizar(existente); // Lo reacomoda en la cola según su nueva prioridad
+        String errNombre = validarNombre(nombre);
+        if (errNombre != null) return errNombre;
+
+        String errEdad = validarEdad(edadTexto);
+        if (errEdad != null) return errEdad;
+        int edad = Integer.parseInt(edadTexto);
+
+        if (genero.isEmpty()) return "El género es obligatorio.";
+        if (motivo.isEmpty()) return "El motivo de consulta es obligatorio.";
+        if (prioridad < 1 || prioridad > 3) prioridad = existente.getPrioridad();
+
+        existente.setNombre_o_curp(nombre);
+        existente.setGenero(genero);
+        existente.setMotivo(motivo);
+        existente.setEdad(edad);
+        existente.setPrioridad(prioridad);
+        cola.actualizar(existente);
+        return null;
     }
 
-    private void eliminar(HttpServletRequest request) { // Quita un paciente de la cola
-        int id = parseInt(request.getParameter("id"), -1); // Lee el id (-1 si no es válido)
-        if (id < 0) return; // Id inválido: no hace nada
-        SigouamStore.colaTriage(getServletContext()).eliminarPorId(id); // Elimina al paciente de la cola
+    private String eliminar(HttpServletRequest request) { // Quita un paciente de la cola
+        int id = parseInt(request.getParameter("id"), -1);
+        if (id < 0) return "Identificador de paciente no válido.";
+        boolean eliminado = SigouamStore.colaTriage(getServletContext()).eliminarPorId(id);
+        return eliminado ? null : "El paciente ya no se encuentra en la cola.";
     }
 
-    private void llamar(HttpServletRequest request) { // Pasa al paciente más urgente a consultorio
-        ColaPrioridad cola = SigouamStore.colaTriage(getServletContext()); // Obtiene la cola de triage
-        if (cola.estaVacia()) return; // Si no hay pacientes, no hace nada
+    private ResultadoLlamado llamar(HttpServletRequest request) { // Pasa al paciente más urgente a consultorio
+        Paciente actualEnAtencion = SigouamStore.pacienteEnAtencion(getServletContext());
+        if (actualEnAtencion != null) {
+            return ResultadoLlamado.conflicto(
+                    "Ya hay un paciente en atención en el consultorio médico. Debes finalizar su atención antes de llamar al siguiente paciente."
+            );
+        }
 
-        String consultorio = trim(request.getParameter("consultorio")); // Lee el consultorio elegido
-        if (consultorio.isEmpty()) consultorio = "Consultorio 02"; // Consultorio por defecto
+        ColaPrioridad cola = SigouamStore.colaTriage(getServletContext());
+        if (cola.estaVacia()) {
+            return ResultadoLlamado.error("No hay pacientes en espera en la cola de triage.");
+        }
 
-        Paciente siguiente = cola.atender(); // Saca al paciente más urgente
-        siguiente.setConsultorio(consultorio); // Le asigna el consultorio
-        SigouamStore.setPacienteEnAtencion(getServletContext(), siguiente); // Lo marca como paciente en atención
+        String consultorio = trim(request.getParameter("consultorio"));
+        if (consultorio.isEmpty()) consultorio = "Consultorio 02";
 
-        Consulta borrador = new Consulta( // Crea la consulta en borrador
-                SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_CONSULTA), // con un id nuevo
-                siguiente); // para este paciente
-        SigouamStore.setConsultaBorrador(getServletContext(), borrador); // Guarda el borrador
-        SigouamStore.deshacer(getServletContext()).vaciar(); // Limpia acciones de la consulta anterior
+        Paciente siguiente = cola.atender();
+        siguiente.setConsultorio(consultorio);
+        SigouamStore.setPacienteEnAtencion(getServletContext(), siguiente);
+
+        Consulta borrador = new Consulta(
+                SigouamStore.nextId(getServletContext(), SigouamStore.SEQ_CONSULTA),
+                siguiente);
+        SigouamStore.setConsultaBorrador(getServletContext(), borrador);
+        SigouamStore.deshacer(getServletContext()).vaciar();
+        return ResultadoLlamado.ok(
+                "Paciente #" + siguiente.getId() + " (" + siguiente.getNombre_o_curp() + ") llamado a " + consultorio + "."
+        );
     }
 
-    private static String trim(String v) { // Limpia un texto evitando null
-        return v == null ? "" : v.trim(); // Null se vuelve "", si no se recortan espacios
+    public static String validarNombre(String nombre) {
+        String valor = trim(nombre);
+        if (valor.isEmpty()) {
+            return "El nombre del paciente es obligatorio.";
+        }
+        if (valor.length() > NOMBRE_MAX_LONGITUD) {
+            return "El nombre del paciente no debe exceder " + NOMBRE_MAX_LONGITUD + " caracteres.";
+        }
+        if (!PATRON_NOMBRE.matcher(valor).matches()) {
+            return "El nombre del paciente solo puede contener letras, espacios, acentos, ñ y guiones (sin números ni símbolos).";
+        }
+        return null;
     }
 
-    private static int parseInt(String v, int def) { // Convierte texto a entero con valor por defecto
-        try { // Intenta convertir
-            return Integer.parseInt(v); // Devuelve el número
-        } catch (Exception e) { // Si el texto no es un número válido
-            return def; // Devuelve el valor por defecto
+    public static String validarEdad(String edadTexto) {
+        String valor = trim(edadTexto);
+        if (valor.isEmpty()) {
+            return "La edad del paciente es obligatoria.";
+        }
+        if (!PATRON_ENTERO.matcher(valor).matches()) {
+            return "La edad debe ser un número entero válido (sin letras ni decimales).";
+        }
+        try {
+            int edad = Integer.parseInt(valor);
+            if (edad < EDAD_MINIMA || edad > EDAD_MAXIMA) {
+                return "La edad debe ser un número entero entre " + EDAD_MINIMA + " y " + EDAD_MAXIMA + " años.";
+            }
+        } catch (NumberFormatException e) {
+            return "La edad debe ser un número entero entre " + EDAD_MINIMA + " y " + EDAD_MAXIMA + " años.";
+        }
+        return null;
+    }
+
+    private static String trim(String v) {
+        return v == null ? "" : v.trim();
+    }
+
+    private static int parseInt(String v, int def) {
+        try {
+            return Integer.parseInt(v);
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static final class ResultadoLlamado {
+        final String error;
+        final String mensaje;
+        final boolean esConflicto;
+
+        private ResultadoLlamado(String error, String mensaje, boolean esConflicto) {
+            this.error = error;
+            this.mensaje = mensaje;
+            this.esConflicto = esConflicto;
+        }
+
+        static ResultadoLlamado ok(String mensaje) {
+            return new ResultadoLlamado(null, mensaje, false);
+        }
+
+        static ResultadoLlamado error(String error) {
+            return new ResultadoLlamado(error, null, false);
+        }
+
+        static ResultadoLlamado conflicto(String error) {
+            return new ResultadoLlamado(error, null, true);
         }
     }
 }
